@@ -14,6 +14,7 @@ import NotificationPoller from '../components/NotificationPoller';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '../services/queryClient';
+import { ThemeProvider, useTheme } from '../context/theme_context';
 
 const CustomToastCard = ({ text1, text2, type, onPress }: { text1?: string; text2?: string; type: string; onPress?: () => void }) => {
   let iconName: keyof typeof Ionicons.glyphMap = 'notifications';
@@ -116,6 +117,11 @@ const toastStyles = StyleSheet.create({
   },
 });
 
+function ThemedStatusBar() {
+  const { isDark } = useTheme();
+  return <StatusBar style={isDark ? 'light' : 'dark'} />;
+}
+
 function RootLayoutNav() {
   const { user, isAuthenticated, isLoading } = useAuth();
   const segments = useSegments();
@@ -177,14 +183,16 @@ function RootLayoutNav() {
 export default function Layout() {
   return (
     <QueryClientProvider client={queryClient}>
-      <StripeProvider publishableKey={process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || ''}>
-        <AuthProvider>
-          <StatusBar style="dark" />
-          <RootLayoutNav />
-          <NotificationPoller />
-          <Toast config={toastConfig} />
-        </AuthProvider>
-      </StripeProvider>
+      <ThemeProvider>
+        <StripeProvider publishableKey={process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || ''}>
+          <AuthProvider>
+            <ThemedStatusBar />
+            <RootLayoutNav />
+            <NotificationPoller />
+            <Toast config={toastConfig} />
+          </AuthProvider>
+        </StripeProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

@@ -1,63 +1,72 @@
-import React, { createContext, useContext, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { StyleSheet, useColorScheme } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ColorScheme, Theme, ThemeColors, themes } from '../constants/theme';
+import { logger } from '../utils/logger';
 
-interface ThemeColors {
-  background: string;
-  card: string;
-  text: string;
-  subtext: string;
-  border: string;
-  primary: string;
-  secondary: string;
-  error: string;
-  success: string;
-}
+export type AppearancePreference = 'system' | 'light' | 'dark';
+
+/**
+ * Dark mode is wired up end to end but stays off until every screen reads its
+ * colors from the theme (many still hardcode light colors). While false, the
+ * app always renders the light theme and the Appearance setting is hidden.
+ */
+export const DARK_MODE_ENABLED = false;
+
+const PREFERENCE_KEY = 'appearancePreference';
 
 interface ThemeContextType {
-  isDarkMode: boolean;
-  toggleTheme: () => void;
+  theme: Theme;
   colors: ThemeColors;
+  scheme: ColorScheme;
+  isDark: boolean;
+  /** The user's stored choice; only takes effect when DARK_MODE_ENABLED. */
+  preference: AppearancePreference;
+  setPreference: (preference: AppearancePreference) => void;
 }
-
-const LightColors: ThemeColors = {
-  background: '#FFFFFF',
-  card: '#F9FAFB',
-  text: '#111827',
-  subtext: '#6B7280',
-  border: '#E5E7EB',
-  primary: '#E84E0F',
-  secondary: '#FFF7ED',
-  error: '#EF4444',
-  success: '#10B981',
-};
-
-const DarkColors: ThemeColors = {
-  background: '#111827',
-  card: '#1F2937',
-  text: '#F9FAFB',
-  subtext: '#9CA3AF',
-  border: '#374151',
-  primary: '#E84E0F',
-  secondary: '#2D1E17',
-  error: '#F87171',
-  success: '#34D399',
-};
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const systemColorScheme = useColorScheme();
-  const [isDarkMode, setIsDarkMode] = useState(systemColorScheme === 'dark');
+  const systemScheme = useColorScheme();
+  const [preference, setPreferenceState] = useState<AppearancePreference>('system');
 
-  const toggleTheme = () => setIsDarkMode(prev => !prev);
+  useEffect(() => {
+    AsyncStorage.getItem(PREFERENCE_KEY)
+      .then(stored => {
+        if (stored === 'system' || stored === 'light' || stored === 'dark') {
+          setPreferenceState(stored);
+        }
+      })
+      .catch(e => logger.debug('Failed to load appearance preference', e));
+  }, []);
 
-  const colors = isDarkMode ? DarkColors : LightColors;
+  const setPreference = useCallback((next: AppearancePreference) => {
+    setPreferenceState(next);
+    AsyncStorage.setItem(PREFERENCE_KEY, next).catch(e =>
+      logger.debug('Failed to save appearance preference', e)
+    );
+  }, []);
 
-  return (
-    <ThemeContext.Provider value={{ isDarkMode, toggleTheme, colors }}>
-      {children}
-    </ThemeContext.Provider>
-  );
+  const scheme: ColorScheme = !DARK_MODE_ENABLED
+    ? 'light'
+    : preference === 'system'
+      ? systemScheme === 'dark' ? 'dark' : 'light'
+      : preference;
+
+  const value = useMemo<ThemeContextType>(() => {
+    const theme = themes[scheme];
+    return {
+      theme,
+      colors: theme.colors,
+      scheme,
+      isDark: scheme === 'dark',
+      preference,
+      setPreference,
+    };
+  }, [scheme, preference, setPreference]);
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {
@@ -66,4 +75,15 @@ export function useTheme() {
     throw new Error('useTheme must be used within a ThemeProvider');
   }
   return context;
+}
+
+/**
+ * Builds a StyleSheet from the active theme, rebuilt only when the theme changes.
+ *
+ *   const styles = useThemedStyles(makeStyles);
+ *   const makeStyles = ({ colors, spacing }: Theme) => ({ card: { backgroundColor: colors.card } });
+ */
+export function useThemedStyles<T extends StyleSheet.NamedStyles<T>>(factory: (theme: Theme) => T): T {
+  const { theme } = useTheme();
+  return useMemo(() => StyleSheet.create(factory(theme)), [factory, theme]);
 }
