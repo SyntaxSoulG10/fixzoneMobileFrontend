@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, ScrollView, FlatList, TouchableOpacity, ActivityIndicator, TouchableWithoutFeedback, Keyboard, StyleSheet, RefreshControl } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,8 +11,7 @@ import ServiceCenterCard from '../../components/home/ServiceCenterCard';
 import FilterBottomSheet, { FilterState } from '../../components/home/FilterBottomSheet';
 import { useBookings, useCustomerBookings } from '../../hooks/useBookingQueries';
 import { useUserVehicles } from '../../hooks/useVehicleQueries';
-import { useAuth } from '../../context/auth_context';
-import { serviceCenterService, ServiceCenterDTO } from '../../services/serviceCenterService';
+import { useNearbyServiceCenters, useTrustedCenters } from '../../hooks/useServiceCenterQueries';
 import { getLastServiceDate } from '../../utils/date_utils';
 import * as Location from 'expo-location';
 import { calculateDistance } from '../../utils/location_utils';
@@ -20,7 +19,6 @@ import { applyFilters, extractFilterOptions } from '../../utils/filter_utils';
 import { logger } from '../../utils/logger';
 
 export default function HomeScreen() {
-  const { user: authUser } = useAuth();
   const { pendingBookings } = useBookings();
   const vehiclesQuery = useUserVehicles();
   const bookingsQuery = useCustomerBookings();
@@ -33,8 +31,6 @@ export default function HomeScreen() {
     });
     return serviceMap;
   }, [vehicles, bookingsQuery.data]);
-  const [trustedCenters, setTrustedCenters] = useState<ServiceCenterDTO[]>([]);
-  const [isLoadingTrusted, setIsLoadingTrusted] = useState(true);
   const [isFilterVisible, setIsFilterVisible] = useState(false);
   const [filters, setFilters] = useState<FilterState>({
     distance: '',
@@ -44,11 +40,6 @@ export default function HomeScreen() {
   });
 
   const [userLocation, setUserLocation] = useState<Location.LocationObject | null>(null);
-  const [isLocationLoading, setIsLocationLoading] = useState(false);
-  const hasFetchedTrusted = useRef(false);
-  const [nearbyCenters, setNearbyCenters] = useState<ServiceCenterDTO[]>([]);
-  const [isLoadingNearby, setIsLoadingNearby] = useState(false);
-  const [nearbyError, setNearbyError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   useEffect(() => {
@@ -72,70 +63,43 @@ export default function HomeScreen() {
     fetchLocation();
   }, []);
 
-  const fetchNearbyCenters = useCallback(async (lat: number, lng: number) => {
-    try {
-      setIsLoadingNearby(true);
-      setNearbyError(null);
-      const res = await serviceCenterService.getNearbyServiceCenters(lat, lng, 15, 0, 10);
-      setNearbyCenters(res.content);
-    } catch (e) {
-      logger.error('Failed to fetch nearby centers', e);
-      setNearbyError('Unable to load service centers.');
-    } finally {
-      setIsLoadingNearby(false);
-    }
-  }, []);
+  const trustedQuery = useTrustedCenters();
+  const trustedCenters = useMemo(() => trustedQuery.data ?? [], [trustedQuery.data]);
+  const isLoadingTrusted = trustedQuery.isLoading;
+
+  // Nearby centers load once the device location is known.
+  const nearbyQuery = useNearbyServiceCenters(userLocation?.coords.latitude, userLocation?.coords.longitude);
+  const nearbyCenters = useMemo(() => nearbyQuery.data ?? [], [nearbyQuery.data]);
+  const isLoadingNearby = nearbyQuery.isLoading;
+  const nearbyError = nearbyQuery.isError ? 'Unable to load service centers.' : null;
 
   useEffect(() => {
-    if (!authUser?.userId) return;
-    if (userLocation) {
-      fetchNearbyCenters(userLocation.coords.latitude, userLocation.coords.longitude);
-    } else if (userLocation === null && !isLocationLoading) {
-      // If location denied or unavailable, fetch all centers instead of nearby
-      // (Or we can just show empty / fallback message)
-    }
-  }, [userLocation, fetchNearbyCenters, authUser?.userId]);
+    if (trustedQuery.error) logger.error('Failed to fetch trusted centers', trustedQuery.error);
+    if (nearbyQuery.error) logger.error('Failed to fetch nearby centers', nearbyQuery.error);
+  }, [trustedQuery.error, nearbyQuery.error]);
 
-  const fetchTrustedCenters = useCallback(async () => {
-    if (!authUser?.userId) return;
-    try {
-      if (!hasFetchedTrusted.current) {
-        setIsLoadingTrusted(true);
-      }
-      const data = await serviceCenterService.getTrustedCenters(authUser.userId);
-      setTrustedCenters(data);
-      hasFetchedTrusted.current = true;
-    } catch (e) {
-      logger.error('Failed to fetch trusted centers', e);
-    } finally {
-      setIsLoadingTrusted(false);
-    }
-  }, [authUser?.userId]);
+  const { refetch: refetchVehicles } = vehiclesQuery;
+  const { refetch: refetchTrusted } = trustedQuery;
+  const { refetch: refetchNearby } = nearbyQuery;
+  const hasLocation = !!userLocation;
 
-  const { refetch: refetchVehiclesQuery } = vehiclesQuery;
-  const fetchVehicles = useCallback(async () => {
-    await refetchVehiclesQuery();
-  }, [refetchVehiclesQuery]);
+  const refetchAll = useCallback(() => {
+    const tasks: Promise<unknown>[] = [refetchVehicles(), refetchTrusted()];
+    if (hasLocation) tasks.push(refetchNearby());
+    return Promise.all(tasks);
+  }, [refetchVehicles, refetchTrusted, refetchNearby, hasLocation]);
 
   useFocusEffect(
     useCallback(() => {
-      fetchVehicles();
-      fetchTrustedCenters();
-      if (authUser?.userId && userLocation) {
-        fetchNearbyCenters(userLocation.coords.latitude, userLocation.coords.longitude);
-      }
-    }, [fetchVehicles, fetchTrustedCenters, userLocation, fetchNearbyCenters, authUser?.userId])
+      refetchAll();
+    }, [refetchAll])
   );
 
   const onRefresh = useCallback(async () => {
     setIsRefreshing(true);
-    await Promise.all([
-      fetchVehicles(),
-      fetchTrustedCenters(),
-      (authUser?.userId && userLocation) ? fetchNearbyCenters(userLocation.coords.latitude, userLocation.coords.longitude) : Promise.resolve()
-    ]);
+    await refetchAll();
     setIsRefreshing(false);
-  }, [fetchVehicles, fetchTrustedCenters, userLocation, fetchNearbyCenters, authUser?.userId]);
+  }, [refetchAll]);
 
   const router = useRouter();
 
@@ -328,7 +292,7 @@ export default function HomeScreen() {
                 <Text style={{ color: '#EF4444', marginBottom: 10 }}>{nearbyError}</Text>
                 <TouchableOpacity
                   style={{ backgroundColor: '#E84E0F', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 }}
-                  onPress={() => userLocation && fetchNearbyCenters(userLocation.coords.latitude, userLocation.coords.longitude)}
+                  onPress={() => refetchNearby()}
                 >
                   <Text style={{ color: 'white', fontWeight: '600' }}>Retry</Text>
                 </TouchableOpacity>

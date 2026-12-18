@@ -8,7 +8,8 @@ import ServicePackageCard from '../../components/home/ServicePackageCard';
 import FilterBottomSheet, { FilterState } from '../../components/home/FilterBottomSheet';
 import NoResults from '../../components/home/NoResults';
 import { COLORS } from '../../constants/colors';
-import { serviceCenterService, ServiceCenterDTO } from '../../services/serviceCenterService';
+import { useServiceCenters } from '../../hooks/useServiceCenterQueries';
+import { ServiceCenterDTO } from '../../services/serviceCenterService';
 import * as Location from 'expo-location';
 import { calculateDistance } from '../../utils/location_utils';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,8 +23,9 @@ export default function BookScreen() {
   const [activeTab, setActiveTab] = useState<'centers' | 'packages'>('centers');
   const [searchQuery, setSearchQuery] = useState('');
   const [isFilterVisible, setIsFilterVisible] = useState(false);
-  const [serviceCenters, setServiceCenters] = useState<ServiceCenterDTO[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const centersQuery = useServiceCenters();
+  const serviceCenters = useMemo(() => centersQuery.data ?? [], [centersQuery.data]);
+  const isLoading = centersQuery.isLoading;
   const [userLocation, setUserLocation] = useState<Location.LocationObject | null>(null);
   const [filters, setFilters] = useState<FilterState>({
     distance: '',
@@ -77,7 +79,6 @@ export default function BookScreen() {
       }
     };
     fetchLocation();
-    fetchCenters();
   }, []);
 
   useEffect(() => {
@@ -94,18 +95,6 @@ export default function BookScreen() {
       setIsFilterVisible(true);
     }
   }, [focus, search, filter]);
-
-  const fetchCenters = async () => {
-    try {
-      setIsLoading(true);
-      const data = await serviceCenterService.getAllServiceCenters();
-      setServiceCenters(data.content);
-    } catch (error) {
-      logger.error('Failed to fetch centers:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   // Extract dynamic filters
   const { availableVehicles, availableServices } = useMemo(() => {

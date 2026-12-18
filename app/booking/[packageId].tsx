@@ -4,9 +4,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/auth_context';
-import { vehicleService, VehicleResponse } from '../../services/vehicleService';
-import { bookingService } from '../../services/bookingService';
-import { serviceCenterService } from '../../services/serviceCenterService';
+import { useUserVehicles } from '../../hooks/useVehicleQueries';
+import { useServiceCenter } from '../../hooks/useServiceCenterQueries';
+import { useAvailableSlots } from '../../hooks/useBookingQueries';
 import { getVehicleIcon, checkVehiclePackageCompatibility } from '../../utils/vehicle_utils';
 import { formatTimeToBackend } from '../../utils/date_utils';
 import { logger } from '../../utils/logger';
@@ -55,14 +55,32 @@ export default function BookServiceScreen() {
     }
   };
 
-  const [center, setCenter] = useState<any>(null);
-  const [pkg, setPkg] = useState<any>(null);
-  const [vehicles, setVehicles] = useState<VehicleResponse[]>([]);
-  const [availableSlots, setAvailableSlots] = useState<string[]>([]);
-  const [isLoadingSlots, setIsLoadingSlots] = useState<boolean>(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const centerQuery = useServiceCenter(id as string | undefined);
+  const vehiclesQuery = useUserVehicles();
+  const vehicles = useMemo(() => vehiclesQuery.data ?? [], [vehiclesQuery.data]);
+  const isLoading = centerQuery.isLoading || vehiclesQuery.isLoading;
+
+  // Fall back to the route params if the center could not be loaded.
+  const center: any = centerQuery.data ?? (centerQuery.isError ? { id, name: "FixZone Service Center" } : null);
+  const pkg: any = useMemo(() => {
+    const foundPkg = centerQuery.data?.servicePackages?.find((p: any) => (p.packageId || p.id) === packageId);
+    if (foundPkg) return foundPkg;
+    if (!centerQuery.data && !centerQuery.isError) return null;
+    return {
+      id: packageId,
+      name: packageName || "Selected Package",
+      price: Number(packagePrice) || 0,
+      features: ["Full Inspection", "Professional Care", "Quality Guaranteed"]
+    };
+  }, [centerQuery.data, centerQuery.isError, packageId, packageName, packagePrice]);
 
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+  const selectedDateStr = selectedDate
+    ? `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`
+    : undefined;
+  const slotsQuery = useAvailableSlots(id as string | undefined, selectedDateStr, packageId as string | undefined);
+  const availableSlots = useMemo(() => slotsQuery.data ?? [], [slotsQuery.data]);
+  const isLoadingSlots = slotsQuery.isFetching;
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [selectedVehicle, setSelectedVehicle] = useState<string | null>(null);
 
@@ -90,69 +108,12 @@ export default function BookServiceScreen() {
   }, [availableSlots, selectedDate]);
 
   useEffect(() => {
-    const fetchSlots = async () => {
-      if (!id || !selectedDate) return;
-      try {
-        setIsLoadingSlots(true);
-        const year = selectedDate.getFullYear();
-        const month = String(selectedDate.getMonth() + 1).padStart(2, '0');
-        const day = String(selectedDate.getDate()).padStart(2, '0');
-        const dateStr = `${year}-${month}-${day}`;
-
-        const slots = await bookingService.getAvailableSlots(id as string, dateStr, packageId as string);
-        setAvailableSlots(slots);
-      } catch (err) {
-        logger.error('Failed to fetch available slots in package booking:', err);
-      } finally {
-        setIsLoadingSlots(false);
-      }
-    };
-    fetchSlots();
-  }, [selectedDate, id, packageId]);
+    if (slotsQuery.error) logger.error('Failed to fetch available slots in package booking:', slotsQuery.error);
+  }, [slotsQuery.error]);
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setIsLoading(true);
-        if (authUser?.userId) {
-          const userVehicles = await vehicleService.getVehiclesByUser(authUser.userId);
-          setVehicles(userVehicles);
-        }
-
-        if (id) {
-          try {
-            const centerData = await serviceCenterService.getServiceCenterById(id as string);
-            setCenter(centerData);
-            const foundPkg = centerData.servicePackages?.find((p: any) => (p.packageId || p.id) === packageId);
-            if (foundPkg) {
-              setPkg(foundPkg);
-            } else {
-              setPkg({
-                id: packageId,
-                name: packageName || "Selected Package",
-                price: Number(packagePrice) || 0,
-                features: ["Full Inspection", "Professional Care", "Quality Guaranteed"]
-              });
-            }
-          } catch {
-            setCenter({ id, name: "FixZone Service Center" });
-            setPkg({
-              id: packageId,
-              name: packageName || "Selected Package",
-              price: Number(packagePrice) || 0,
-              features: ["Full Inspection", "Professional Care", "Quality Guaranteed"]
-            });
-          }
-        }
-
-      } catch (e) {
-        logger.error('Error fetching booking data', e);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchData();
-  }, [id, packageId, packageName, packagePrice, authUser?.userId]);
+    if (vehiclesQuery.error) logger.error('Error fetching booking data', vehiclesQuery.error);
+  }, [vehiclesQuery.error]);
 
   const dates = useMemo(() => {
     const arr: Date[] = [];

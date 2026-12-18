@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
-import { serviceCenterService, ServiceCenterDTO } from '../services/serviceCenterService';
+import { useInfiniteServiceCenters } from '../hooks/useServiceCenterQueries';
 import { calculateDistance } from '../utils/location_utils';
 import { COLORS } from '../constants/colors';
 import FilterBottomSheet, { FilterState } from '../components/home/FilterBottomSheet';
@@ -42,8 +42,6 @@ export interface DisplayPackageItem {
 
 export default function ServicePackagesScreen() {
   const router = useRouter();
-  const [isLoading, setIsLoading] = useState(true);
-  const [centers, setCenters] = useState<ServiceCenterDTO[]>([]);
   const [userLocation, setUserLocation] = useState<Location.LocationObject | null>(null);
 
   // Sorting states
@@ -60,8 +58,13 @@ export default function ServicePackagesScreen() {
   // Pagination states (15 results per page)
   const PAGE_SIZE = 15;
   const [currentPage, setCurrentPage] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
-  const [isFetchingMore, setIsFetchingMore] = useState(false);
+  const {
+    centers,
+    isLoading,
+    hasNextPage: hasMore,
+    isFetchingNextPage: isFetchingMore,
+    fetchNextPage,
+  } = useInfiniteServiceCenters(PAGE_SIZE);
   const flatListRef = useRef<FlatList>(null);
 
   // Filter bottom sheet state
@@ -75,59 +78,25 @@ export default function ServicePackagesScreen() {
 
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
 
-  const loadPageData = async (pageNum: number, isInitial = false) => {
-    try {
-      if (isInitial) {
-        setIsLoading(true);
-      } else {
-        setIsFetchingMore(true);
-      }
-
-      // Fetch user location on initial load
-      if (isInitial && !userLocation) {
-        try {
-          let { status } = await Location.requestForegroundPermissionsAsync();
-          if (status === 'granted') {
-            let location = await Location.getLastKnownPositionAsync({});
-            if (!location) {
-              location = await Location.getCurrentPositionAsync({
-                accuracy: Location.Accuracy.Balanced,
-              });
-            }
-            if (location) setUserLocation(location);
-          }
-        } catch (e) {
-          logger.debug('Location services unavailable, defaulting to N/A');
-        }
-      }
-
-      // Fetch paginated service centers from backend
-      const res = await serviceCenterService.getAllServiceCenters(pageNum, PAGE_SIZE);
-      const newCenters = res.content || [];
-
-      if (isInitial) {
-        setCenters(newCenters);
-      } else {
-        // Append new page items avoiding duplicates
-        setCenters(prev => {
-          const existingIds = new Set(prev.map(c => c.centerId));
-          const filtered = newCenters.filter(c => !existingIds.has(c.centerId));
-          return [...prev, ...filtered];
-        });
-      }
-
-      // Determine if more pages exist
-      setHasMore(!res.last && newCenters.length > 0);
-    } catch (err) {
-      logger.error('Failed to load packages data:', err);
-    } finally {
-      setIsLoading(false);
-      setIsFetchingMore(false);
-    }
-  };
-
+  // Fetch user location once, for distance display and sorting.
   useEffect(() => {
-    loadPageData(0, true);
+    const fetchLocation = async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status === 'granted') {
+          let location = await Location.getLastKnownPositionAsync({});
+          if (!location) {
+            location = await Location.getCurrentPositionAsync({
+              accuracy: Location.Accuracy.Balanced,
+            });
+          }
+          if (location) setUserLocation(location);
+        }
+      } catch {
+        logger.debug('Location services unavailable, defaulting to N/A');
+      }
+    };
+    fetchLocation();
   }, []);
 
   // Sync temp sort state when opening modal
@@ -264,8 +233,7 @@ export default function ServicePackagesScreen() {
 
     // Fetch next backend page if user approaches end of cached centers
     if ((pageIndex + 1) * PAGE_SIZE > centers.length && hasMore && !isFetchingMore) {
-      const nextBackendPage = Math.floor(centers.length / PAGE_SIZE) + 1;
-      loadPageData(nextBackendPage, false);
+      fetchNextPage();
     }
   };
 

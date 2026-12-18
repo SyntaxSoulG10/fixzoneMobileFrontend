@@ -5,7 +5,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
-import { serviceCenterService, ServiceCenterDTO, ServicePackageDTO } from '../../services/serviceCenterService';
+import { ServiceCenterDTO, ServicePackageDTO } from '../../services/serviceCenterService';
+import { useServiceCenter } from '../../hooks/useServiceCenterQueries';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { getServedLabel } from '../../components/home/ServicePackageCard';
 import { openDirections } from '../../utils/location_utils';
@@ -28,8 +29,13 @@ export default function ServiceCenterDetails() {
     router.replace('/(tabs)/book');
   };
 
-  const [center, setCenter] = useState<ServiceCenterDTO | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const centerQuery = useServiceCenter(id);
+  const center: ServiceCenterDTO | null = centerQuery.data ?? null;
+  const isLoading = centerQuery.isLoading;
+
+  useEffect(() => {
+    if (centerQuery.error) logger.error('Failed to load service center:', centerQuery.error);
+  }, [centerQuery.error]);
 
   const servedList = useMemo(() => {
     if (center?.supportedVehicleBrands && center.supportedVehicleBrands.length > 0) {
@@ -56,12 +62,6 @@ export default function ServiceCenterDetails() {
     return ['Car', 'Van', 'Bike'];
   }, [center]);
 
-  useEffect(() => {
-    if (id) {
-      loadCenter(id);
-    }
-  }, [id]);
-
   const packageCardOffsets = useRef<Record<string, number>>({});
 
   useEffect(() => {
@@ -83,18 +83,6 @@ export default function ServiceCenterDetails() {
       scrollToPackages(packagesSectionY);
     }
   }, [packageId, packagesSectionY]);
-
-  const loadCenter = async (centerId: string) => {
-    try {
-      setIsLoading(true);
-      const data = await serviceCenterService.getServiceCenterById(centerId);
-      setCenter(data);
-    } catch (err) {
-      logger.error('Failed to load service center:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const handleShare = async () => {
     if (!center) return;

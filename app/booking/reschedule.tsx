@@ -2,10 +2,9 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions, Alert, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useBookings } from '../../hooks/useBookingQueries';
+import { useBookings, useAvailableSlots } from '../../hooks/useBookingQueries';
 import { useUserVehicles } from '../../hooks/useVehicleQueries';
 import { useAuth } from '../../context/auth_context';
-import { bookingService } from '../../services/bookingService';
 import { logger } from '../../utils/logger';
 
 const { width } = Dimensions.get('window');
@@ -50,12 +49,16 @@ export default function RescheduleScreen() {
 
   const booking = bookings.find(b => b.bookingId === bookingId);
   const { data: userVehicles = [] } = useUserVehicles();
-  const [availableSlots, setAvailableSlots] = useState<string[]>([]);
-  const [isLoadingSlots, setIsLoadingSlots] = useState<boolean>(false);
 
   const vehicle = userVehicles.find(v => v.id === booking?.vehicleId);
 
   const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());
+  const selectedDateStr = selectedDate
+    ? `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`
+    : undefined;
+  const slotsQuery = useAvailableSlots(booking?.centerId, selectedDateStr, booking?.packageId);
+  const availableSlots = useMemo(() => slotsQuery.data ?? [], [slotsQuery.data]);
+  const isLoadingSlots = slotsQuery.isFetching;
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
 
   // Helper to format "08:00 AM" to "08:00" for backend checking
@@ -89,25 +92,8 @@ export default function RescheduleScreen() {
   }, [availableSlots, booking, selectedDate]);
 
   useEffect(() => {
-    const fetchSlots = async () => {
-      if (!booking?.centerId || !selectedDate) return;
-      try {
-        setIsLoadingSlots(true);
-        const year = selectedDate.getFullYear();
-        const month = String(selectedDate.getMonth() + 1).padStart(2, '0');
-        const day = String(selectedDate.getDate()).padStart(2, '0');
-        const dateStr = `${year}-${month}-${day}`;
-
-        const slots = await bookingService.getAvailableSlots(booking.centerId, dateStr, booking.packageId);
-        setAvailableSlots(slots);
-      } catch (err) {
-        logger.error('Failed to fetch available slots in reschedule:', err);
-      } finally {
-        setIsLoadingSlots(false);
-      }
-    };
-    fetchSlots();
-  }, [selectedDate, booking?.centerId, booking?.packageId]);
+    if (slotsQuery.error) logger.error('Failed to fetch available slots in reschedule:', slotsQuery.error);
+  }, [slotsQuery.error]);
 
   const dates = useMemo(() => {
     const arr: Date[] = [];

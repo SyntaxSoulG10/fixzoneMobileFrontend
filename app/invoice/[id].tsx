@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { bookingService, BookingResponseDTO } from '../../services/bookingService';
-import { vehicleService, VehicleResponse } from '../../services/vehicleService';
-import { serviceCenterService, ServiceCenterDTO } from '../../services/serviceCenterService';
+import { useBookingDetail } from '../../hooks/useBookingQueries';
+import { useVehicle } from '../../hooks/useVehicleQueries';
+import { useServiceCenter } from '../../hooks/useServiceCenterQueries';
 import { downloadInvoicePDF } from '../../services/pdfService';
 import { logger } from '../../utils/logger';
 
@@ -14,34 +14,18 @@ export default function InvoiceScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
 
-  const [booking, setBooking] = useState<BookingResponseDTO | null>(null);
-  const [vehicle, setVehicle] = useState<VehicleResponse | null>(null);
-  const [center, setCenter] = useState<ServiceCenterDTO | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const bookingQuery = useBookingDetail(id as string | undefined);
+  const booking = bookingQuery.data ?? null;
+  const vehicleQuery = useVehicle(booking?.vehicleId);
+  const centerQuery = useServiceCenter(booking?.centerId);
+  const vehicle = vehicleQuery.data ?? null;
+  const center = centerQuery.data ?? null;
+  const isLoading = bookingQuery.isLoading || vehicleQuery.isLoading || centerQuery.isLoading;
 
   useEffect(() => {
-    const loadData = async () => {
-      if (!id) return;
-      try {
-        setIsLoading(true);
-        const bookingData = await bookingService.getBookingById(id as string);
-        setBooking(bookingData);
-
-        const [vehicleData, centerData] = await Promise.all([
-          vehicleService.getVehicleById(bookingData.vehicleId),
-          serviceCenterService.getServiceCenterById(bookingData.centerId)
-        ]);
-
-        setVehicle(vehicleData);
-        setCenter(centerData);
-      } catch (e) {
-        logger.error('Failed to load invoice data', e);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    loadData();
-  }, [id]);
+    const error = bookingQuery.error || vehicleQuery.error || centerQuery.error;
+    if (error) logger.error('Failed to load invoice data', error);
+  }, [bookingQuery.error, vehicleQuery.error, centerQuery.error]);
 
   if (isLoading) {
     return (

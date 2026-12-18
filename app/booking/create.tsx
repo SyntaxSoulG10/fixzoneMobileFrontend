@@ -5,11 +5,11 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import { serviceCenterService, ServiceCenterDTO } from '../../services/serviceCenterService';
-import { vehicleService, VehicleResponse } from '../../services/vehicleService';
+import { ServiceCenterDTO } from '../../services/serviceCenterService';
+import { useServiceCenter } from '../../hooks/useServiceCenterQueries';
+import { useUserVehicles } from '../../hooks/useVehicleQueries';
 import { useAuth } from '../../context/auth_context';
-import { bookingService } from '../../services/bookingService';
-import { useCreateBooking } from '../../hooks/useBookingQueries';
+import { useCreateBooking, useAvailableSlots } from '../../hooks/useBookingQueries';
 import { getVehicleIcon, checkVehiclePackageCompatibility } from '../../utils/vehicle_utils';
 import { formatTimeToBackend } from '../../utils/date_utils';
 import AddVehicleModal from '../../components/booking/AddVehicleModal';
@@ -43,12 +43,13 @@ export default function SelectScheduleScreen() {
     }
   };
 
-  const [center, setCenter] = useState<ServiceCenterDTO | null>(null);
-  const [vehicles, setVehicles] = useState<VehicleResponse[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const centerQuery = useServiceCenter(centerId);
+  const vehiclesQuery = useUserVehicles();
+  const center: ServiceCenterDTO | null = centerQuery.data ?? null;
+  const vehicles = useMemo(() => vehiclesQuery.data ?? [], [vehiclesQuery.data]);
+  const isLoading = centerQuery.isLoading || vehiclesQuery.isLoading;
   const [isProcessing, setIsProcessing] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [availableSlots, setAvailableSlots] = useState<string[]>([]);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [selectedVehicle, setSelectedVehicle] = useState<string | null>(null);
   const [isAddVehicleVisible, setIsAddVehicleVisible] = useState(false);
@@ -87,33 +88,17 @@ export default function SelectScheduleScreen() {
     return center.servicePackages.find(p => p.packageId === packageId || (p as any).id === packageId);
   }, [center, packageId]);
 
+  const { refetch: refetchCenter } = centerQuery;
+  const { refetch: refetchVehicles } = vehiclesQuery;
+  const loadData = useCallback(() => {
+    refetchCenter();
+    refetchVehicles();
+  }, [refetchCenter, refetchVehicles]);
+
+  // Drop the selected vehicle if it no longer exists (e.g. deleted elsewhere).
   useEffect(() => {
-    if (centerId && user?.userId) {
-      loadData();
-    }
-  }, [centerId, user?.userId]);
-
-  const loadData = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      const [centerData, vehicleData] = await Promise.all([
-        serviceCenterService.getServiceCenterById(centerId),
-        vehicleService.getVehiclesByUser(user!.userId)
-      ]);
-      setCenter(centerData);
-      setVehicles(vehicleData);
-
-      // Update selection: preserve current selection if it exists in new data
-      setSelectedVehicle(prev => {
-        if (prev && vehicleData.some(v => v.id === prev)) return prev;
-        return null; // Don't auto-select the first vehicle
-      });
-    } catch (err) {
-      logger.error('Failed to load booking data:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [centerId, user?.userId]);
+    setSelectedVehicle(prev => (prev && vehicles.some(v => v.id === prev) ? prev : null));
+  }, [vehicles]);
 
   useFocusEffect(
     useCallback(() => {
@@ -121,35 +106,27 @@ export default function SelectScheduleScreen() {
       setSelectedDate(null);
       setSelectedTime(null);
       setSelectedVehicle(null);
-      setAvailableSlots([]);
       loadData();
     }, [loadData])
   );
 
-  const [isLoadingSlots, setIsLoadingSlots] = useState<boolean>(false);
-
-  const fetchSlots = useCallback(async () => {
-    if (!centerId || !selectedDate) return;
-    try {
-      setIsLoadingSlots(true);
-      const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
-      const validPkgId = packageId && packageId.trim() !== '' ? packageId : undefined;
-      const slots = await bookingService.getAvailableSlots(centerId, dateStr, validPkgId);
-      setAvailableSlots(slots);
-
-      if (selectedTime && !slots.includes(selectedTime)) {
-        setSelectedTime(null);
-      }
-    } catch (err) {
-      logger.error('Failed to fetch slots:', err);
-    } finally {
-      setIsLoadingSlots(false);
-    }
-  }, [centerId, selectedDate, packageId, selectedTime]);
+  const selectedDateStr = selectedDate
+    ? `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`
+    : undefined;
+  const validPkgId = packageId && packageId.trim() !== '' ? packageId : undefined;
+  const slotsQuery = useAvailableSlots(centerId, selectedDateStr, validPkgId);
+  const availableSlots = useMemo(() => slotsQuery.data ?? [], [slotsQuery.data]);
+  const isLoadingSlots = slotsQuery.isFetching;
+  const { refetch: fetchSlots } = slotsQuery;
 
   useEffect(() => {
-    fetchSlots();
-  }, [selectedDate, centerId, packageId]);
+    if (slotsQuery.error) logger.error('Failed to fetch slots:', slotsQuery.error);
+  }, [slotsQuery.error]);
+
+  // Clear the chosen time if it is no longer available.
+  useEffect(() => {
+    setSelectedTime(prev => (prev && !availableSlots.includes(prev) ? null : prev));
+  }, [availableSlots]);
 
   const morningSlots = useMemo(() => {
     return availableSlots.filter(s => s.toUpperCase().includes('AM'));
