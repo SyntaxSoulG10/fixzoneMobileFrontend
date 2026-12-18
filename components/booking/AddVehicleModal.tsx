@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView, Image, Alert } from 'react-native';
+import { showSuccess, showError } from '../../utils/feedback';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import AppInput from '../ui/AppInput';
@@ -95,10 +96,10 @@ export default function AddVehicleModal({ visible, onClose, onSuccess }: AddVehi
         imageUrl: imageUrl,
       });
 
-      Alert.alert('Success', 'Vehicle added!');
+      showSuccess('Vehicle added');
       onSuccess();
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to save vehicle');
+      showError('Couldn’t save vehicle', e.message || undefined);
     } finally {
       setIsSaving(false);
     }

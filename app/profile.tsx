@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image, ScrollView, Alert, Dimensions } from 'react-native';
+import { showSuccess, showError } from '../utils/feedback';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -77,7 +78,7 @@ export default function ProfileScreen() {
         setProfileImage(destinationFile.uri);
       } catch (error: any) {
         logger.error('Error saving image:', error);
-        Alert.alert('Save Failed', `Details: ${error.message || 'Unknown error'}`);
+        showError('Couldn’t save photo', error.message || undefined);
         setProfileImage(result.assets[0].uri);
       }
     }
@@ -136,11 +137,11 @@ export default function ProfileScreen() {
         });
       }
 
-      Alert.alert('Success', 'Profile updated successfully!');
+      showSuccess('Profile updated');
       router.back();
     } catch (error: any) {
       logger.error('Profile Update Error:', error);
-      Alert.alert('Update Failed', `Details: ${error.message || 'Check your connection or backend logs'}`);
+      showError('Update failed', error.message || 'Check your connection and try again.');
     } finally {
       setIsSaving(false);
     }

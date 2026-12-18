@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions, Alert, ActivityIndicator } from 'react-native';
+import { showSuccess } from '../../utils/feedback';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useBookings, useAvailableSlots } from '../../hooks/useBookingQueries';
@@ -153,9 +154,8 @@ export default function RescheduleScreen() {
 
       try {
         await rescheduleBooking(booking.bookingId, newDateStr, newTimeStr);
-        Alert.alert('Success', 'Your booking has been rescheduled successfully.', [
-          { text: 'OK', onPress: () => router.back() }
-        ]);
+        showSuccess('Booking rescheduled', 'Your new time has been saved.');
+        router.back();
       } catch (e: any) {
         Alert.alert('Cannot Reschedule', e.message || 'Failed to reschedule booking. Please try another time slot.');
       }

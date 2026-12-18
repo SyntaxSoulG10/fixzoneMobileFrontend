@@ -19,6 +19,7 @@ import { getDaysSinceService, getLastServiceDate, formatDisplayDate } from '../.
 import { getVehicleIcon, formatLicenseNumber, validateLicenseNumber, formatVehicleModel, validateVehicleModel } from '../../utils/vehicle_utils';
 import { ALL_VEHICLE_TYPE_NAMES, getBrandsForVehicleType } from '../../constants/vehicle_data';
 import { logger } from '../../utils/logger';
+import { showSuccess, showError } from '../../utils/feedback';
 import { SkeletonList } from '../../components/ui/Skeleton';
 import ErrorState from '../../components/ui/ErrorState';
 
@@ -259,7 +260,7 @@ export default function VehiclesScreen() {
             ...(finalImageUrl ? { imageUrl: finalImageUrl } : {})
           },
         });
-        Alert.alert('Success', 'Vehicle updated!');
+        showSuccess('Vehicle updated');
       } else {
         await createVehicleMutation.mutateAsync({
           customerId: authUser.userId,
@@ -269,7 +270,7 @@ export default function VehiclesScreen() {
           plateNumber: plate,
           ...(finalImageUrl ? { imageUrl: finalImageUrl } : {})
         });
-        Alert.alert('Success', 'Vehicle added!');
+        showSuccess('Vehicle added');
       }
       setIsModalVisible(false);
 
@@ -281,7 +282,7 @@ export default function VehiclesScreen() {
       if (errorMsg.includes('vehicles_plate_number_key') || errorMsg.includes('duplicate key value')) {
         Alert.alert('Registration Failed', 'A vehicle with this license plate is already registered in our system.');
       } else {
-        Alert.alert('Error', errorMsg || 'Failed to save vehicle');
+        showError('Couldn’t save vehicle', errorMsg || undefined);
       }
     } finally {
       setIsSaving(false);
@@ -312,7 +313,7 @@ export default function VehiclesScreen() {
             try {
               await deleteVehicleMutation.mutateAsync(id);
             } catch (e: any) {
-              Alert.alert('Error', e.message || 'Failed to delete vehicle');
+              showError('Couldn’t delete vehicle', e.message || undefined);
             }
           }
         }
