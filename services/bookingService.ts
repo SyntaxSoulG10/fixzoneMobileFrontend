@@ -1,6 +1,4 @@
-import { request, RequestOptions } from './api';
-
-type FetchOpts = Pick<RequestOptions, 'skipCache'>;
+import { request } from './api';
 
 export interface BookingResponseDTO {
   bookingId: string;
@@ -46,10 +44,9 @@ export const bookingService = {
     });
   },
 
-  getBookingById: async (id: string, opts: FetchOpts = {}): Promise<BookingResponseDTO> => {
+  getBookingById: async (id: string): Promise<BookingResponseDTO> => {
     return request<BookingResponseDTO>(`/bookings/${id}`, {
-      method: 'GET',
-      ...opts
+      method: 'GET'
     });
   },
 
@@ -59,10 +56,9 @@ export const bookingService = {
     });
   },
 
-  getBookingsByCustomer: async (customerId: string, opts: FetchOpts = {}): Promise<BookingResponseDTO[]> => {
+  getBookingsByCustomer: async (customerId: string): Promise<BookingResponseDTO[]> => {
     return request<BookingResponseDTO[]>(`/bookings/customer/${customerId}`, {
-      method: 'GET',
-      ...opts
+      method: 'GET'
     });
   },
 
@@ -78,10 +74,9 @@ export const bookingService = {
     });
   },
 
-  getStatusHistory: async (id: string, opts: FetchOpts = {}): Promise<BookingStatusHistoryDTO[]> => {
+  getStatusHistory: async (id: string): Promise<BookingStatusHistoryDTO[]> => {
     return request<BookingStatusHistoryDTO[]>(`/bookings/${id}/status-history`, {
-      method: 'GET',
-      ...opts
+      method: 'GET'
     });
   }
 };

@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef, useCallb
 import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authService, LoginRequest, LoginResponse, RegisterRequest } from '../services/authService';
-import { setUnauthorizedListener, clearCache } from '../services/api';
+import { setUnauthorizedListener } from '../services/api';
 import { notificationService, registerForPushNotificationsAsync } from '../services/notificationService';
 import { tokenStorage } from '../utils/tokenStorage';
 import { queryClient } from '../services/queryClient';
@@ -43,7 +43,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   /** Removes all locally stored auth state. Used by both logout and session expiry. */
   const clearSession = useCallback(async () => {
-    await clearCache();
     // Drop all cached server data so the next user never sees the previous user's data.
     queryClient.clear();
     await tokenStorage.clear();

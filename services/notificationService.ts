@@ -78,8 +78,8 @@ export interface NotificationDTO {
 export const notificationService = {
   registerForPushNotifications: registerForPushNotificationsAsync,
 
-  getNotifications: async (opts: { skipCache?: boolean } = {}): Promise<NotificationDTO[]> => {
-    return request<NotificationDTO[]>('/notifications', opts);
+  getNotifications: async (): Promise<NotificationDTO[]> => {
+    return request<NotificationDTO[]>('/notifications');
   },
 
   getArchivedNotifications: async (): Promise<NotificationDTO[]> => {

@@ -36,7 +36,7 @@ export function useInboxNotifications({ refetchInterval = false }: InboxOptions 
   const { isAuthenticated, user } = useAuth();
   return useQuery({
     queryKey: queryKeys.notifications.inbox,
-    queryFn: async () => normalize(await notificationService.getNotifications({ skipCache: true })),
+    queryFn: async () => normalize(await notificationService.getNotifications()),
     enabled: isAuthenticated && !!user?.userId,
     refetchInterval,
   });

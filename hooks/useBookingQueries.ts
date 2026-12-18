@@ -20,7 +20,7 @@ export function useCustomerBookings() {
 
   return useQuery({
     queryKey: queryKeys.bookings.byCustomer(userId ?? ''),
-    queryFn: () => bookingService.getBookingsByCustomer(userId!, { skipCache: true }),
+    queryFn: () => bookingService.getBookingsByCustomer(userId!),
     enabled: !!userId,
     select: sortByDateDesc,
     refetchInterval: BOOKINGS_REFETCH_INTERVAL_MS,
@@ -36,7 +36,7 @@ interface LiveQueryOptions {
 export function useBookingDetail(bookingId: string | undefined, { enabled = true, refetchInterval = false }: LiveQueryOptions = {}) {
   return useQuery({
     queryKey: queryKeys.bookings.detail(bookingId ?? ''),
-    queryFn: () => bookingService.getBookingById(bookingId!, { skipCache: true }),
+    queryFn: () => bookingService.getBookingById(bookingId!),
     enabled: enabled && !!bookingId,
     refetchInterval,
   });
@@ -45,7 +45,7 @@ export function useBookingDetail(bookingId: string | undefined, { enabled = true
 export function useBookingStatusHistory(bookingId: string | undefined, { enabled = true, refetchInterval = false }: LiveQueryOptions = {}) {
   return useQuery({
     queryKey: queryKeys.bookings.statusHistory(bookingId ?? ''),
-    queryFn: () => bookingService.getStatusHistory(bookingId!, { skipCache: true }),
+    queryFn: () => bookingService.getStatusHistory(bookingId!),
     enabled: enabled && !!bookingId,
     refetchInterval,
   });

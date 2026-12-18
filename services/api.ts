@@ -14,33 +14,15 @@ export function setUnauthorizedListener(listener: UnauthorizedListener | null) {
   unauthorizedListener = listener;
 }
 
-export interface RequestOptions extends RequestInit {
-  /** Bypass the in-memory GET cache and always hit the server. Use for polling / refresh. */
-  skipCache?: boolean;
-}
-
-// Simple in-memory cache
-const cache = new Map<string, { data: unknown; timestamp: number }>();
-const CACHE_DURATION_MS = 1000 * 60 * 2; // 2 minutes
-
-export async function clearCache() {
-  cache.clear();
-}
-
-export async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-  const { skipCache = false, ...fetchOptions } = options;
+/**
+ * Performs an API request. Responses are not cached here: read caching,
+ * de-duplication and refetching are handled by React Query (see hooks/).
+ */
+export async function request<T>(endpoint: string, fetchOptions: RequestInit = {}): Promise<T> {
   const url = `${BASE_URL}${endpoint}`;
   const method = (fetchOptions.method || 'GET').toUpperCase();
-  const isGet = method === 'GET';
 
   logger.debug(`[API Request] ${method} ${url}`);
-
-  if (isGet && !skipCache) {
-    const cached = cache.get(url);
-    if (cached && Date.now() - cached.timestamp < CACHE_DURATION_MS) {
-      return cached.data as T;
-    }
-  }
 
   const token = await tokenStorage.get();
 
@@ -93,7 +75,6 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
     if (isSessionInvalid) {
       logger.warn(`Invalid session detected (${fullErrorMsg}). Clearing token...`);
       await tokenStorage.clear();
-      cache.clear();
 
       if (unauthorizedListener) {
         unauthorizedListener();
@@ -103,15 +84,6 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
     }
 
     throw new ApiError(fullErrorMsg, 'HTTP', response.status, data);
-  }
-
-  if (isGet) {
-    // Save successful GET requests to cache (also refreshes it after a skipCache fetch)
-    cache.set(url, { data, timestamp: Date.now() });
-  } else {
-    // If it's a POST/PUT/DELETE, clear the entire cache to ensure freshness
-    // for subsequent GET requests (e.g., if a booking is created, history updates)
-    cache.clear();
   }
 
   return data as T;
