@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions } from 'react-native';
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../constants/colors';
@@ -218,7 +219,6 @@ const styles = StyleSheet.create({
   vehicleImage: {
     width: '100%',
     height: '100%',
-    resizeMode: 'cover',
   },
   vectorPlaceholderLarge: {
     width: width,

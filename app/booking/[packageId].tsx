@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Dimensions, KeyboardAvoidingView, Platform, TouchableWithoutFeedback, Keyboard, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions, KeyboardAvoidingView, Platform, TouchableWithoutFeedback, Keyboard, ActivityIndicator, Alert } from 'react-native';
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -351,7 +352,7 @@ export default function BookServiceScreen() {
                         >
                           <View style={[styles.vehicleCard, isSelected && styles.vehicleCardSelected]}>
                             {vehicle.imageUrl ? (
-                              <Image source={{ uri: vehicle.imageUrl }} style={styles.vehicleImage} />
+                              <Image source={{ uri: vehicle.imageUrl }} style={styles.vehicleImage} contentFit="contain" />
                             ) : (
                               <Ionicons name={getVehicleIcon(vehicle.vehicleType)} size={40} color={isSelected ? "#E84E0F" : "#9CA3AF"} />
                             )}
@@ -512,7 +513,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   vehicleCardSelected: { borderColor: '#E84E0F', backgroundColor: '#fff' },
-  vehicleImage: { width: 60, height: 60, resizeMode: 'contain', borderRadius: 10 },
+  vehicleImage: { width: 60, height: 60, borderRadius: 10 },
   checkBadge: {
     position: 'absolute',
     top: -5,
