@@ -1,12 +1,11 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions } from 'react-native';
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { MOCK_BOOKINGS } from '../../constants/mock_data';
 import { COLORS } from '../../constants/colors';
-import { vehicleService, VehicleResponse } from '../../services/vehicleService';
-import { bookingService, BookingResponseDTO } from '../../services/bookingService';
-import { useAuth } from '../../context/auth_context';
+import { useUserVehicles } from '../../hooks/useVehicleQueries';
+import { useCustomerBookings } from '../../hooks/useBookingQueries';
 import { getDaysSinceService, getLastServiceDate } from '../../utils/date_utils';
 import { getVehicleIcon } from '../../utils/vehicle_utils';
 
@@ -16,38 +15,19 @@ const { width } = Dimensions.get('window');
 export default function VehicleDetailsScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
-  const { user: authUser } = useAuth();
 
   const handleBack = () => {
     router.replace('/(tabs)/vehicles');
   };
 
-  const [vehicle, setVehicle] = React.useState<VehicleResponse | null>(null);
-  const [vehicleHistory, setVehicleHistory] = React.useState<BookingResponseDTO[]>([]);
-  const [isLoading, setIsLoading] = React.useState(true);
-
-  React.useEffect(() => {
-    const fetchData = async () => {
-      if (!authUser?.userId || !id) return;
-      try {
-        setIsLoading(true);
-        // Fetch vehicle
-        const vehicles = await vehicleService.getVehiclesByUser(authUser.userId);
-        const found = vehicles.find(v => v.id === id);
-        if (found) setVehicle(found);
-
-        // Fetch bookings
-        const bookings = await bookingService.getBookingsByCustomer(authUser.userId);
-        const vehicleBookings = bookings.filter(b => b.vehicleId === id && b.status !== 'PENDING_PAYMENT');
-        setVehicleHistory(vehicleBookings);
-      } catch (e) {
-        console.error('Error fetching vehicle details', e);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchData();
-  }, [id, authUser?.userId]);
+  const vehiclesQuery = useUserVehicles();
+  const bookingsQuery = useCustomerBookings();
+  const vehicle = vehiclesQuery.data?.find(v => v.id === id) ?? null;
+  const vehicleHistory = React.useMemo(
+    () => (bookingsQuery.data ?? []).filter(b => b.vehicleId === id && b.status !== 'PENDING_PAYMENT'),
+    [bookingsQuery.data, id]
+  );
+  const isLoading = vehiclesQuery.isLoading || bookingsQuery.isLoading;
 
   const lastServiceDate = React.useMemo(() => {
     if (!id) return vehicle?.lastServiceDate || '';
@@ -76,7 +56,7 @@ export default function VehicleDetailsScreen() {
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.headerSide} onPress={handleBack}>
+        <TouchableOpacity style={styles.headerSide} onPress={handleBack} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="chevron-back" size={28} color="#000" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Vehicle Details</Text>
@@ -239,7 +219,6 @@ const styles = StyleSheet.create({
   vehicleImage: {
     width: '100%',
     height: '100%',
-    resizeMode: 'cover',
   },
   vectorPlaceholderLarge: {
     width: width,

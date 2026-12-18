@@ -1,19 +1,20 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Dimensions, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions, Platform, ActivityIndicator, Alert } from 'react-native';
+import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import Constants from 'expo-constants';
-import { serviceCenterService, ServiceCenterDTO, ServicePackageDTO } from '../../services/serviceCenterService';
-import { vehicleService, VehicleResponse } from '../../services/vehicleService';
+import { ServiceCenterDTO } from '../../services/serviceCenterService';
+import { useServiceCenter } from '../../hooks/useServiceCenterQueries';
+import { useUserVehicles } from '../../hooks/useVehicleQueries';
 import { useAuth } from '../../context/auth_context';
-import { bookingService } from '../../services/bookingService';
+import { useCreateBooking, useAvailableSlots } from '../../hooks/useBookingQueries';
 import { getVehicleIcon, checkVehiclePackageCompatibility } from '../../utils/vehicle_utils';
 import { formatTimeToBackend } from '../../utils/date_utils';
-import AddVehicleModal from '../../components/booking/AddVehicleModal';
-import { Alert } from 'react-native';
+import VehicleFormModal from '../../components/vehicles/VehicleFormModal';
+import { logger } from '../../utils/logger';
 
 const { width } = Dimensions.get('window');
 
@@ -27,6 +28,7 @@ export default function SelectScheduleScreen() {
   const { centerId, packageId, packageName } = useLocalSearchParams<{ centerId: string; packageId: string; packageName: string }>();
   const router = useRouter();
   const { user } = useAuth();
+  const { mutateAsync: createBooking } = useCreateBooking();
 
   const handleBack = () => {
     const targetId = centerId || (center as any)?.id || (center as any)?.centerId;
@@ -42,12 +44,13 @@ export default function SelectScheduleScreen() {
     }
   };
 
-  const [center, setCenter] = useState<ServiceCenterDTO | null>(null);
-  const [vehicles, setVehicles] = useState<VehicleResponse[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const centerQuery = useServiceCenter(centerId);
+  const vehiclesQuery = useUserVehicles();
+  const center: ServiceCenterDTO | null = centerQuery.data ?? null;
+  const vehicles = useMemo(() => vehiclesQuery.data ?? [], [vehiclesQuery.data]);
+  const isLoading = centerQuery.isLoading || vehiclesQuery.isLoading;
   const [isProcessing, setIsProcessing] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [availableSlots, setAvailableSlots] = useState<string[]>([]);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [selectedVehicle, setSelectedVehicle] = useState<string | null>(null);
   const [isAddVehicleVisible, setIsAddVehicleVisible] = useState(false);
@@ -86,33 +89,17 @@ export default function SelectScheduleScreen() {
     return center.servicePackages.find(p => p.packageId === packageId || (p as any).id === packageId);
   }, [center, packageId]);
 
+  const { refetch: refetchCenter } = centerQuery;
+  const { refetch: refetchVehicles } = vehiclesQuery;
+  const loadData = useCallback(() => {
+    refetchCenter();
+    refetchVehicles();
+  }, [refetchCenter, refetchVehicles]);
+
+  // Drop the selected vehicle if it no longer exists (e.g. deleted elsewhere).
   useEffect(() => {
-    if (centerId && user?.userId) {
-      loadData();
-    }
-  }, [centerId, user?.userId]);
-
-  const loadData = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      const [centerData, vehicleData] = await Promise.all([
-        serviceCenterService.getServiceCenterById(centerId),
-        vehicleService.getVehiclesByUser(user!.userId)
-      ]);
-      setCenter(centerData);
-      setVehicles(vehicleData);
-
-      // Update selection: preserve current selection if it exists in new data
-      setSelectedVehicle(prev => {
-        if (prev && vehicleData.some(v => v.id === prev)) return prev;
-        return null; // Don't auto-select the first vehicle
-      });
-    } catch (err) {
-      console.error('Failed to load booking data:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [centerId, user?.userId]);
+    setSelectedVehicle(prev => (prev && vehicles.some(v => v.id === prev) ? prev : null));
+  }, [vehicles]);
 
   useFocusEffect(
     useCallback(() => {
@@ -120,35 +107,27 @@ export default function SelectScheduleScreen() {
       setSelectedDate(null);
       setSelectedTime(null);
       setSelectedVehicle(null);
-      setAvailableSlots([]);
       loadData();
     }, [loadData])
   );
 
-  const [isLoadingSlots, setIsLoadingSlots] = useState<boolean>(false);
-
-  const fetchSlots = useCallback(async () => {
-    if (!centerId || !selectedDate) return;
-    try {
-      setIsLoadingSlots(true);
-      const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
-      const validPkgId = packageId && packageId.trim() !== '' ? packageId : undefined;
-      const slots = await bookingService.getAvailableSlots(centerId, dateStr, validPkgId);
-      setAvailableSlots(slots);
-
-      if (selectedTime && !slots.includes(selectedTime)) {
-        setSelectedTime(null);
-      }
-    } catch (err) {
-      console.error('Failed to fetch slots:', err);
-    } finally {
-      setIsLoadingSlots(false);
-    }
-  }, [centerId, selectedDate, packageId, selectedTime]);
+  const selectedDateStr = selectedDate
+    ? `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`
+    : undefined;
+  const validPkgId = packageId && packageId.trim() !== '' ? packageId : undefined;
+  const slotsQuery = useAvailableSlots(centerId, selectedDateStr, validPkgId);
+  const availableSlots = useMemo(() => slotsQuery.data ?? [], [slotsQuery.data]);
+  const isLoadingSlots = slotsQuery.isFetching;
+  const { refetch: fetchSlots } = slotsQuery;
 
   useEffect(() => {
-    fetchSlots();
-  }, [selectedDate, centerId, packageId]);
+    if (slotsQuery.error) logger.error('Failed to fetch slots:', slotsQuery.error);
+  }, [slotsQuery.error]);
+
+  // Clear the chosen time if it is no longer available.
+  useEffect(() => {
+    setSelectedTime(prev => (prev && !availableSlots.includes(prev) ? null : prev));
+  }, [availableSlots]);
 
   const morningSlots = useMemo(() => {
     return availableSlots.filter(s => s.toUpperCase().includes('AM'));
@@ -192,7 +171,7 @@ export default function SelectScheduleScreen() {
       const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
       const timeStr = formatTimeToBackend(selectedTime);
 
-      const booking = await bookingService.createBooking({
+      const booking = await createBooking({
         centerId: centerId!,
         packageId: packageId!,
         vehicleId: selectedVehicle,
@@ -321,7 +300,7 @@ export default function SelectScheduleScreen() {
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={handleBack} style={styles.headerIcon}>
+        <TouchableOpacity onPress={handleBack} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="chevron-back" size={28} color="#1F2937" />
         </TouchableOpacity>
         <View style={styles.headerTitleContainer}>
@@ -382,9 +361,9 @@ export default function SelectScheduleScreen() {
         {/* Calendar */}
         <View style={styles.section}>
           <View style={styles.calendarHeader}>
-            <TouchableOpacity><Ionicons name="chevron-back" size={20} color="#F97316" /></TouchableOpacity>
+            <View accessible={false} importantForAccessibility="no-hide-descendants"><Ionicons name="chevron-back" size={20} color="#F97316" /></View>
             <Text style={styles.monthYear}>{currentMonthYear}</Text>
-            <TouchableOpacity><Ionicons name="chevron-forward" size={20} color="#F97316" /></TouchableOpacity>
+            <View accessible={false} importantForAccessibility="no-hide-descendants"><Ionicons name="chevron-forward" size={20} color="#F97316" /></View>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dateList}>
             {dates.map(renderDateItem)}
@@ -460,13 +439,10 @@ export default function SelectScheduleScreen() {
         </TouchableOpacity>
       </View>
 
-      <AddVehicleModal
+      <VehicleFormModal
         visible={isAddVehicleVisible}
         onClose={() => setIsAddVehicleVisible(false)}
-        onSuccess={() => {
-          setIsAddVehicleVisible(false);
-          loadData();
-        }}
+        onSaved={loadData}
       />
     </SafeAreaView>
   );

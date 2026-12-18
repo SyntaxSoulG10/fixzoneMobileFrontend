@@ -1,5 +1,5 @@
-import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
-import { COLORS } from '../../constants/colors';
+import { View, Text, StyleSheet } from 'react-native';
+import { Image } from 'expo-image';
 import { getDaysSinceService } from '../../utils/date_utils';
 import { getVehicleIcon } from '../../utils/vehicle_utils';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,7 +23,7 @@ export default function VehicleCard({ image, name, plate, lastService, type, day
         <Image
           source={typeof image === 'string' ? { uri: image } : image}
           style={styles.cardImage}
-          resizeMode="cover"
+          contentFit="cover"
         />
       ) : (
         <View style={styles.imagePlaceholder}>

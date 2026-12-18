@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image, ScrollView, Dimensions, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from 'react-native';
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { MOCK_VEHICLES, MOCK_SERVICE_CENTERS } from '../../constants/mock_data';
+import { useVehicle } from '../../hooks/useVehicleQueries';
+import { logger } from '../../utils/logger';
 import { useAuth } from '../../context/auth_context';
-import { useBookings } from '../../context/BookingContext';
+import { useBookings } from '../../hooks/useBookingQueries';
 import { useStripe } from '@stripe/stripe-react-native';
 import { paymentService } from '../../services/paymentService';
 import { checkNotificationsNow } from '../../components/NotificationPoller';
 
-const { width } = Dimensions.get('window');
 
 export default function InitialPaymentScreen() {
   const router = useRouter();
@@ -21,24 +22,23 @@ export default function InitialPaymentScreen() {
   // Extract data from params
   const { bookingId, id, packageId, date, time, vehicleId, centerName, packageName, price: priceParam, vehicleName, vehiclePlate } = params;
 
-  // Find objects or use fallbacks
-  const center = MOCK_SERVICE_CENTERS.find(c => c.id === id) || { 
-    name: centerName as string || 'Service Center', 
-    location: 'Selected Center' 
+  // Booking details come from the route params set by the booking flow.
+  const center = {
+    name: (centerName as string) || 'Service Center',
   };
-  
-  const mockPkg = (center as any).packages?.find((p: any) => p.id === packageId);
-  const pkg = mockPkg || { 
-    name: packageName as string || 'Service Package', 
-    price: parseFloat(priceParam as string) || 0 
+
+  const pkg = {
+    name: (packageName as string) || 'Service Package',
+    price: parseFloat(priceParam as string) || 0,
   };
-  
-  const mockVehicle = MOCK_VEHICLES.find(v => v.id === vehicleId);
-  
-  const vehicle = { 
-    name: vehicleName as string || mockVehicle?.name || 'Your Vehicle', 
-    plate: vehiclePlate as string || mockVehicle?.plate || '', 
-    image: mockVehicle?.image || require('../../assets/images/honda_vezel_silver.jpg') 
+
+  // Load the real vehicle so its photo can be shown (name/plate come from params).
+  const { data: vehicleData } = useVehicle(vehicleId as string | undefined);
+
+  const vehicle = {
+    name: (vehicleName as string) || (vehicleData ? `${vehicleData.brand} ${vehicleData.model}` : 'Your Vehicle'),
+    plate: (vehiclePlate as string) || vehicleData?.plateNumber || '',
+    imageUrl: vehicleData?.imageUrl || null,
   };
 
   // States
@@ -144,7 +144,7 @@ export default function InitialPaymentScreen() {
       }
 
     } catch (e: any) {
-      console.error('Payment/Booking failed', e);
+      logger.error('Payment/Booking failed', e);
       const errMsg = e?.message || '';
       if (errMsg.toLowerCase().includes('slot') || errMsg.toLowerCase().includes('conflict') || errMsg.toLowerCase().includes('unavailable') || errMsg.toLowerCase().includes('already booked')) {
         Alert.alert(
@@ -165,7 +165,7 @@ export default function InitialPaymentScreen() {
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="chevron-back" size={28} color="#000" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Initial Payment</Text>
@@ -177,7 +177,13 @@ export default function InitialPaymentScreen() {
         {/* Vehicle & Schedule Summary Card */}
         <View style={styles.summaryCard}>
           <View style={styles.vehicleInfoSection}>
-            <Image source={vehicle.image || require('../../assets/images/honda_vezel_silver.jpg')} style={styles.vehicleHeroImage} />
+            {vehicle.imageUrl ? (
+              <Image source={{ uri: vehicle.imageUrl }} style={styles.vehicleHeroImage} />
+            ) : (
+              <View style={[styles.vehicleHeroImage, styles.vehicleHeroPlaceholder]}>
+                <Ionicons name="car-sport" size={72} color="#E84E0F" />
+              </View>
+            )}
             <View style={styles.vehicleOverlay}>
               <Text style={styles.vehicleName}>{vehicle.name}</Text>
               <Text style={styles.vehiclePlate}>{vehicle.plate}</Text>
@@ -308,6 +314,11 @@ const styles = StyleSheet.create({
   vehicleHeroImage: {
     width: '100%',
     height: '100%',
+  },
+  vehicleHeroPlaceholder: {
+    backgroundColor: '#FDEEE8',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   vehicleOverlay: {
     position: 'absolute',

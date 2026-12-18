@@ -1,13 +1,14 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Animated } from 'react-native';
-import { COLORS } from '../../constants/colors';
+import { View, Text, TouchableOpacity, Animated } from 'react-native';
 
+import { makeThemedStyles, useThemedStyles } from '../../context/theme_context';
 interface SegmentedToggleProps {
   active: 'login' | 'signup';
   onChange: (value: 'login' | 'signup') => void;
 }
 
 const SegmentedToggle: React.FC<SegmentedToggleProps> = ({ active, onChange }) => {
+  const styles = useThemedStyles(makeStyles);
   const translateX = useRef(new Animated.Value(0)).current;
   const [containerWidth, setContainerWidth] = React.useState(0);
 
@@ -48,6 +49,8 @@ const SegmentedToggle: React.FC<SegmentedToggleProps> = ({ active, onChange }) =
         style={styles.segment}
         onPress={() => onChange('login')}
         activeOpacity={0.8}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: active === 'login' }}
       >
         <Text style={[styles.segmentText, active === 'login' && styles.segmentTextActive]}>
           Login
@@ -58,6 +61,8 @@ const SegmentedToggle: React.FC<SegmentedToggleProps> = ({ active, onChange }) =
         style={styles.segment}
         onPress={() => onChange('signup')}
         activeOpacity={0.8}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: active === 'signup' }}
       >
         <Text style={[styles.segmentText, active === 'signup' && styles.segmentTextActive]}>
           Sign up
@@ -67,22 +72,22 @@ const SegmentedToggle: React.FC<SegmentedToggleProps> = ({ active, onChange }) =
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = makeThemedStyles(({ colors }) => ({
   segmentedControl: {
     flexDirection: 'row',
     borderWidth: 1,
-    borderColor: COLORS.primary,
+    borderColor: colors.primary,
     borderRadius: 30,
     marginBottom: 16,
     overflow: 'hidden',
     height: 50,
     position: 'relative',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
   },
   activeIndicator: {
     position: 'absolute',
     height: '100%',
-    backgroundColor: COLORS.primary,
+    backgroundColor: colors.primary,
     borderRadius: 30,
   },
   segment: {
@@ -94,11 +99,11 @@ const styles = StyleSheet.create({
   segmentText: {
     fontSize: 15,
     fontWeight: '600',
-    color: COLORS.primary,
+    color: colors.primary,
   },
   segmentTextActive: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
   },
-});
+}));
 
 export default SegmentedToggle;

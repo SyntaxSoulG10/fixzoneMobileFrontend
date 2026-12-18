@@ -1,13 +1,15 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../constants/colors';
 
+import { makeThemedStyles, useTheme, useThemedStyles } from '../../context/theme_context';
 interface PasswordStrengthBarProps {
   password?: string;
 }
 
 const PasswordStrengthBar: React.FC<PasswordStrengthBarProps> = ({ password = '' }) => {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   // Simple logic for UI purpose. Can easily be adjusted later.
   const hasUppercase = /[A-Z]/.test(password);
   const hasNumber = /[0-9]/.test(password);
@@ -23,17 +25,17 @@ const PasswordStrengthBar: React.FC<PasswordStrengthBarProps> = ({ password = ''
   }
 
   // 0: none, 1: weak, 2: fair, 3-4: strong
-  let strengthColor = COLORS.strengthBar;
+  let strengthColor = colors.border;
   let strengthText = '';
   
   if (strengthValue === 1) {
-    strengthColor = COLORS.strengthWeak;
+    strengthColor = colors.error;
     strengthText = 'Weak';
   } else if (strengthValue === 2) {
-    strengthColor = COLORS.strengthFair;
+    strengthColor = colors.warning;
     strengthText = 'Fair';
   } else if (strengthValue >= 3) {
-    strengthColor = COLORS.strengthGood;
+    strengthColor = colors.success;
     strengthText = 'Good';
   }
 
@@ -50,7 +52,7 @@ const PasswordStrengthBar: React.FC<PasswordStrengthBarProps> = ({ password = ''
               styles.bar,
               {
                 backgroundColor:
-                  bar <= strengthValue ? strengthColor : COLORS.strengthBar,
+                  bar <= strengthValue ? strengthColor : colors.border,
               },
             ]}
           />
@@ -61,7 +63,7 @@ const PasswordStrengthBar: React.FC<PasswordStrengthBarProps> = ({ password = ''
       <View style={styles.infoRow}>
         <Text style={styles.strengthLabel}>
           Strength:{' '}
-          <Text style={{ color: strengthValue > 0 ? strengthColor : COLORS.textMuted }}>
+          <Text style={{ color: strengthValue > 0 ? strengthColor : colors.textMuted }}>
             {strengthText || 'None'}
           </Text>
         </Text>
@@ -78,19 +80,23 @@ const PasswordStrengthBar: React.FC<PasswordStrengthBarProps> = ({ password = ''
   );
 };
 
-const CheckItem = ({ label, checked }: { label: string; checked: boolean }) => (
-  <View style={styles.checkItem}>
-    <Ionicons
-      name="checkmark-circle"
-      size={16}
-      color={checked ? COLORS.success : COLORS.textMuted}
-      style={{ marginRight: 4 }}
-    />
-    <Text style={styles.checkText}>{label}</Text>
-  </View>
-);
+const CheckItem = ({ label, checked }: { label: string; checked: boolean }) => {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.checkItem}>
+      <Ionicons
+        name="checkmark-circle"
+        size={16}
+        color={checked ? colors.success : colors.textMuted}
+        style={{ marginRight: 4 }}
+      />
+      <Text style={styles.checkText}>{label}</Text>
+    </View>
+  );
+};
 
-const styles = StyleSheet.create({
+const makeStyles = makeThemedStyles(({ colors }) => ({
   container: {
     marginBottom: 20,
   },
@@ -112,12 +118,12 @@ const styles = StyleSheet.create({
   },
   strengthLabel: {
     fontSize: 12,
-    color: '#4B5563',
+    color: colors.textSecondary,
     fontWeight: '500',
   },
   minChars: {
     fontSize: 12,
-    color: '#6B7280',
+    color: colors.textSecondary,
   },
   checkRow: {
     flexDirection: 'row',
@@ -129,8 +135,8 @@ const styles = StyleSheet.create({
   },
   checkText: {
     fontSize: 12,
-    color: '#6B7280',
+    color: colors.textSecondary,
   },
-});
+}));
 
 export default PasswordStrengthBar;

@@ -1,4 +1,4 @@
-import { ServiceCenter, ServicePackage, VehicleType } from '../constants/mock_data';
+import { ServiceCenter, VehicleType } from '../constants/mock_data';
 
 export interface SearchResult {
   center: ServiceCenter;

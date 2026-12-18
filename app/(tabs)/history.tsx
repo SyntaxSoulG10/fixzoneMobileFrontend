@@ -1,43 +1,32 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Dimensions, Alert, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, SectionList, Alert, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { useBookings } from '../../context/BookingContext';
-import { bookingService, BookingResponseDTO, BookingStatusHistoryDTO } from '../../services/bookingService';
-import { vehicleService, VehicleResponse } from '../../services/vehicleService';
-import { useAuth } from '../../context/auth_context';
-import { Modal, ActivityIndicator } from 'react-native';
-import { MOCK_SERVICE_CENTERS } from '../../constants/mock_data';
+import { useBookings, useBookingDetail, useBookingStatusHistory } from '../../hooks/useBookingQueries';
+import { usePullToRefresh } from '../../hooks/usePullToRefresh';
+import { SkeletonList } from '../../components/ui/Skeleton';
+import EmptyState from '../../components/ui/EmptyState';
+import ErrorState from '../../components/ui/ErrorState';
+import { BookingResponseDTO, BookingStatusHistoryDTO } from '../../services/bookingService';
+import { useUserVehicles } from '../../hooks/useVehicleQueries';
+import BookingCard from '../../components/history/BookingCard';
+import BookingSummaryModal from '../../components/history/BookingSummaryModal';
+
 import { checkNotificationsNow } from '../../components/NotificationPoller';
-import { downloadInvoicePDF } from '../../services/pdfService';
-import { formatTimeFromBackend, formatDisplayDate, formatDisplayDateTime } from '../../utils/date_utils';
+import { formatTimeFromBackend } from '../../utils/date_utils';
 
-import { clearCache } from '../../services/api';
+const SUMMARY_POLL_INTERVAL_MS = 10_000;
 
-const { width } = Dimensions.get('window');
 
-function formatDuration(mins?: number): string {
-  if (!mins || mins <= 0) return '60 mins';
-  if (mins < 60) return `${mins} mins`;
-  const hrs = Math.floor(mins / 60);
-  const remMins = mins % 60;
-  if (remMins === 0) return `${hrs} hr${hrs > 1 ? 's' : ''}`;
-  return `${hrs} hr${hrs > 1 ? 's' : ''} ${remMins} mins`;
-}
 
 type FilterStatus = 'All' | 'Upcoming' | 'In Progress' | 'Completed' | 'Cancelled';
 
 export default function HistoryScreen() {
   const router = useRouter();
-  const { bookings, cancelBooking, isLoading, refreshBookings, updateSingleBooking } = useBookings();
-  const { user: authUser } = useAuth();
+  const { bookings, cancelBooking, isLoading, error: bookingsError, refreshBookings } = useBookings();
   const [activeFilter, setActiveFilter] = useState<FilterStatus>('All');
-  const [userVehicles, setUserVehicles] = useState<VehicleResponse[]>([]);
-  const [selectedBooking, setSelectedBooking] = useState<BookingResponseDTO | null>(null);
+  const [selectedBookingId, setSelectedBookingId] = useState<string | undefined>(undefined);
   const [isSummaryVisible, setIsSummaryVisible] = useState(false);
-  const [statusHistory, setStatusHistory] = useState<BookingStatusHistoryDTO[]>([]);
-  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
 
   useFocusEffect(
     React.useCallback(() => {
@@ -45,69 +34,23 @@ export default function HistoryScreen() {
     }, [refreshBookings])
   );
 
-  const handlePullToRefresh = async () => {
-    setIsRefreshing(true);
-    await clearCache();
-    await refreshBookings();
-    setIsRefreshing(false);
-  };
+  const { refreshing: isRefreshing, onRefresh: handlePullToRefresh } = usePullToRefresh(refreshBookings);
 
-  React.useEffect(() => {
-    const fetchVehicles = async () => {
-      if (!authUser?.userId) return;
-      try {
-        const data = await vehicleService.getVehiclesByUser(authUser.userId);
-        setUserVehicles(data);
-      } catch (e) {
-        console.error('Failed to fetch vehicles in history', e);
-      }
-    };
-    fetchVehicles();
-  }, [authUser?.userId]);
+  const { data: userVehicles = [] } = useUserVehicles();
 
-  // Keep open summary modal updated in real-time (status & history timeline polling)
-  React.useEffect(() => {
-    let intervalId: ReturnType<typeof setInterval> | null = null;
+  // Keep the open summary modal updated (status & history timeline polling).
+  // Polls only while the modal is open; React Query pauses it in the background.
+  const liveOptions = {
+    enabled: isSummaryVisible,
+    refetchInterval: isSummaryVisible ? SUMMARY_POLL_INTERVAL_MS : false,
+  } as const;
+  const bookingDetailQuery = useBookingDetail(selectedBookingId, liveOptions);
+  const statusHistoryQuery = useBookingStatusHistory(selectedBookingId, liveOptions);
 
-    if (isSummaryVisible && selectedBooking) {
-      const targetId = selectedBooking.bookingId;
-
-      const fetchRealtimeData = async () => {
-        try {
-          const [history, latestBooking] = await Promise.all([
-            bookingService.getStatusHistory(targetId),
-            bookingService.getBookingById(targetId)
-          ]);
-
-          setStatusHistory(prev => {
-            if (JSON.stringify(prev) !== JSON.stringify(history)) {
-              return history;
-            }
-            return prev;
-          });
-
-          if (latestBooking) {
-            updateSingleBooking(latestBooking);
-            setSelectedBooking(prev => {
-              if (prev && (prev.status !== latestBooking.status || prev.bookingDate !== latestBooking.bookingDate || prev.bookingTime !== latestBooking.bookingTime)) {
-                return latestBooking;
-              }
-              return prev;
-            });
-          }
-        } catch (e) {
-          console.error('Error fetching realtime summary data', e);
-        }
-      };
-
-      // Poll every 2.5 seconds silently for realtime timeline and status updates
-      intervalId = setInterval(fetchRealtimeData, 2500);
-    }
-
-    return () => {
-      if (intervalId) clearInterval(intervalId);
-    };
-  }, [isSummaryVisible, selectedBooking?.bookingId, updateSingleBooking]);
+  const selectedBooking: BookingResponseDTO | null =
+    bookingDetailQuery.data ?? bookings.find(b => b.bookingId === selectedBookingId) ?? null;
+  const statusHistory: BookingStatusHistoryDTO[] = statusHistoryQuery.data ?? [];
+  const isLoadingHistory = statusHistoryQuery.isLoading;
 
   const getFilterCount = (filter: FilterStatus) => {
     if (filter === 'All') return bookings.length;
@@ -148,15 +91,20 @@ export default function HistoryScreen() {
     return dateB.getTime() - dateA.getTime();
   });
 
-  const groupedBookings = filteredBookings.reduce((acc, booking) => {
-    const date = new Date(booking.bookingDate);
-    const month = date.toLocaleString('en-US', { month: 'short' }).toUpperCase();
-    const year = date.getFullYear();
-    const key = `${month} ${year}`;
-    if (!acc[key]) acc[key] = [];
-    acc[key].push(booking);
-    return acc;
-  }, {} as Record<string, BookingResponseDTO[]>);
+  // Month sections in the same order as filteredBookings (already sorted)
+  const sections = (() => {
+    const byMonth = new Map<string, BookingResponseDTO[]>();
+    for (const booking of filteredBookings) {
+      const date = new Date(booking.bookingDate);
+      const key = `${date.toLocaleString('en-US', { month: 'short' }).toUpperCase()} ${date.getFullYear()}`;
+      const group = byMonth.get(key);
+      if (group) group.push(booking);
+      else byMonth.set(key, [booking]);
+    }
+    return Array.from(byMonth, ([title, data]) => ({ title, data }));
+  })();
+
+  const vehiclesById = new Map(userVehicles.map(v => [v.id, v]));
 
   const getDaysRemaining = (booking: BookingResponseDTO) => {
     if (!booking.bookingDate) return 0;
@@ -220,7 +168,7 @@ export default function HistoryScreen() {
                   }
                 }
               ]);
-            } catch (e) {
+            } catch {
               Alert.alert('Error', 'Failed to cancel booking');
             }
           }
@@ -256,194 +204,17 @@ export default function HistoryScreen() {
       }
     });
   };
-  const getPackageBullets = (booking: BookingResponseDTO) => {
-    let desc = booking.packageDescription;
 
-    if (!desc) {
-      desc = MOCK_SERVICE_CENTERS.find(c => c.id === booking.centerId)?.packages?.find(p => p.id === booking.packageId)?.description;
-    }
-
-    if (!desc) {
-      return [
-        'Full System & Engine Inspection',
-        'Professional Care & Oil Check',
-        'Quality Guaranteed & Road Testing'
-      ];
-    }
-
-    const items = desc
-      .split(/[\n;•]+/)
-      .map(s => s.trim())
-      .filter(s => s.length > 0);
-
-    return items.length > 0 ? items : [desc];
-  };
-
-  const openSummary = async (booking: BookingResponseDTO) => {
-    setSelectedBooking(booking);
+  const openSummary = (booking: BookingResponseDTO) => {
+    setSelectedBookingId(booking.bookingId);
     setIsSummaryVisible(true);
-    setStatusHistory([]);
-    setIsLoadingHistory(true);
-    try {
-      const history = await bookingService.getStatusHistory(booking.bookingId);
-      setStatusHistory(history);
-    } catch (e) {
-      console.error('Failed to load status history', e);
-    } finally {
-      setIsLoadingHistory(false);
-    }
-  };
-
-  const renderBookingCard = (booking: BookingResponseDTO) => {
-    const vehicle = userVehicles.find(v => v.id === booking.vehicleId);
-
-    const isInProgress = booking.status === 'IN_PROGRESS';
-    const isPending = booking.status === 'PENDING' || booking.status === 'CONFIRMED' || booking.status === 'PENDING_PAYMENT';
-    const isUpcomingOrActive = isPending || isInProgress;
-    const isCancelledOrExpired = booking.status === 'CANCELLED' || booking.status === 'EXPIRED';
-
-    const dateObj = new Date(booking.bookingDate);
-    const day = dateObj.getDate();
-    const month = dateObj.toLocaleString('en-US', { month: 'short' }).toUpperCase();
-
-    const isTodayBooking = (() => {
-      if (!booking.bookingDate) return false;
-      const parts = booking.bookingDate.split('-').map(Number);
-      if (parts.length < 3) return false;
-      const [y, m, d] = parts;
-      const today = new Date();
-      return today.getFullYear() === y && today.getMonth() === m - 1 && today.getDate() === d;
-    })();
-
-    return (
-      <TouchableOpacity
-        key={booking.bookingId}
-        style={styles.card}
-        onPress={() => openSummary(booking)}
-        activeOpacity={0.9}
-      >
-        <View style={styles.cardMainRow}>
-          {/* Left Column: Date Badge with vertical divider */}
-          <View style={styles.dateCol}>
-            <Text style={styles.dateDay}>{day}</Text>
-            <Text style={styles.dateMonth}>{month}</Text>
-          </View>
-
-          {/* Right Column: Details & Actions */}
-          <View style={styles.cardRightCol}>
-            {/* Package Name */}
-            <Text style={styles.bookingTitle} numberOfLines={1}>
-              {booking.packageName || 'Service'}
-            </Text>
-
-            {/* Status Badge directly below Package Name */}
-            <View style={[
-              styles.statusBadge,
-              isInProgress ? styles.inProgressBadge :
-                (isPending ? styles.pendingBadge :
-                  (isCancelledOrExpired ? styles.cancelledBadge : styles.completedBadge))
-            ]}>
-              <Text style={[
-                styles.statusText,
-                isInProgress ? styles.inProgressText :
-                  (isPending ? styles.pendingText :
-                    (isCancelledOrExpired ? styles.cancelledText : styles.completedText))
-              ]}>
-                {(booking.status === 'CONFIRMED' ? 'READY FOR SERVICE' : booking.status.replace(/_/g, ' ')).toUpperCase()}
-              </Text>
-            </View>
-
-            {/* Vehicle Info */}
-            <View style={styles.vehicleRow}>
-              <Ionicons name="car-sport-outline" size={15} color="#64748B" />
-              <Text style={styles.vehicleText} numberOfLines={1}>
-                {vehicle ? `${vehicle.brand} ${vehicle.model} • ${vehicle.plateNumber}` : 'Your Vehicle'}
-              </Text>
-            </View>
-
-            {/* Arrival Notice Banner */}
-            {booking.status === 'CONFIRMED' && isTodayBooking && (
-              <View style={styles.arrivalNoticeBanner}>
-                <Ionicons name="information-circle-outline" size={14} color="#E84E0F" />
-                <Text style={styles.arrivalNoticeText}>
-                  Please arrive 10 mins before your appointment for your convenience.
-                </Text>
-              </View>
-            )}
-
-            {/* Actions Row */}
-            {booking.status === 'PENDING_PAYMENT' && (
-              <View style={styles.cardActionsRow}>
-                <TouchableOpacity
-                  style={[styles.cardRescheduleBtn, { backgroundColor: '#E84E0F', borderColor: '#E84E0F' }]}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    handlePayPendingBooking(booking);
-                  }}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="card-outline" size={15} color="#FFFFFF" />
-                  <Text style={[styles.cardRescheduleText, { color: '#FFFFFF', fontWeight: '700' }]}>Pay</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {(booking.status === 'CONFIRMED' || booking.status === 'PENDING') && (
-              <View style={styles.cardActionsRow}>
-                <TouchableOpacity
-                  style={styles.cardRescheduleBtn}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    handleReschedule(booking);
-                  }}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="calendar-outline" size={15} color="#334155" />
-                  <Text style={styles.cardRescheduleText}>Reschedule</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.cardCancelBtn}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    handleCancel(booking);
-                  }}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="close-circle-outline" size={15} color="#334155" />
-                  <Text style={styles.cardCancelText}>Cancel</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {/* Completed Service Divider & Download Invoice Link */}
-            {booking.status === 'COMPLETED' && (
-              <View style={styles.completedInvoiceContainer}>
-                <View style={styles.cardDivider} />
-                <TouchableOpacity
-                  style={styles.invoiceLinkBtn}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    downloadInvoicePDF(booking);
-                  }}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.invoiceLinkText}>Download Invoice</Text>
-                  <Ionicons name="document-text" size={16} color="#E84E0F" />
-                </TouchableOpacity>
-              </View>
-            )}
-          </View>
-        </View>
-      </TouchableOpacity>
-    );
   };
 
   return (
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="chevron-back" size={28} color="#000" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Service History</Text>
@@ -495,9 +266,14 @@ export default function HistoryScreen() {
         </ScrollView>
       </View>
 
-      <ScrollView
+      <SectionList
+        sections={sections}
+        keyExtractor={booking => booking.bookingId}
+        stickySectionHeadersEnabled={false}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        initialNumToRender={8}
+        windowSize={7}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
@@ -506,303 +282,50 @@ export default function HistoryScreen() {
             tintColor="#E84E0F"
           />
         }
-      >
-        {Object.keys(groupedBookings).sort((a, b) => {
-          const dateA = new Date(a);
-          const dateB = new Date(b);
-          if (activeFilter === 'Upcoming') {
-            return dateA.getTime() - dateB.getTime();
-          }
-          return dateB.getTime() - dateA.getTime();
-        }).map(monthYear => (
-          <View key={monthYear} style={styles.monthSection}>
-            <View style={styles.monthHeaderRow}>
-              <Text style={styles.monthTitle}>{monthYear}</Text>
-              <View style={styles.monthDivider} />
-            </View>
-            {groupedBookings[monthYear].map(renderBookingCard)}
-          </View>
-        ))}
-        {filteredBookings.length === 0 && (
-          <View style={styles.emptyContainer}>
-            <Ionicons name="time-outline" size={64} color="#E5E7EB" />
-            <Text style={styles.emptyText}>No {activeFilter.toLowerCase()} services found</Text>
+        renderSectionHeader={({ section }) => (
+          <View style={[styles.monthHeaderRow, styles.monthSection]}>
+            <Text style={styles.monthTitle}>{section.title}</Text>
+            <View style={styles.monthDivider} />
           </View>
         )}
-      </ScrollView>
+        renderItem={({ item }) => (
+          <BookingCard
+            booking={item}
+            vehicle={vehiclesById.get(item.vehicleId)}
+            onPress={openSummary}
+            onPay={handlePayPendingBooking}
+            onReschedule={handleReschedule}
+            onCancel={handleCancel}
+          />
+        )}
+        ListEmptyComponent={
+          isLoading && bookings.length === 0 ? (
+            <SkeletonList count={4} />
+          ) : bookingsError && bookings.length === 0 ? (
+            <ErrorState message="We couldn’t load your bookings." onRetry={refreshBookings} />
+          ) : (
+            <EmptyState
+              icon="time-outline"
+              title={`No ${activeFilter.toLowerCase()} services`}
+              message={activeFilter === 'All' ? 'Bookings you make will show up here.' : undefined}
+              actionLabel={activeFilter === 'All' ? 'Book a service' : undefined}
+              onAction={activeFilter === 'All' ? () => router.push('/(tabs)/book') : undefined}
+            />
+          )
+        }
+      />
 
-      {/* Summary Modal */}
-      <Modal
+      <BookingSummaryModal
         visible={isSummaryVisible}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setIsSummaryVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.summaryModal}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalHeaderTitle}>Booking Summary</Text>
-              <TouchableOpacity onPress={() => setIsSummaryVisible(false)}>
-                <Ionicons name="close" size={24} color="#000" />
-              </TouchableOpacity>
-            </View>
-
-            {selectedBooking && (
-              <ScrollView showsVerticalScrollIndicator={false}>
-                <View style={styles.modalContent}>
-                  {/* Current Status Badge */}
-                  <View style={styles.summarySection}>
-                    <Text style={styles.sectionLabel}>Current Status</Text>
-                    <View style={styles.statusBadgeContainer}>
-                      <Text style={styles.statusBadgeText}>{selectedBooking.status.replace(/_/g, ' ')}</Text>
-                    </View>
-                  </View>
-
-                  {/* Center Info */}
-                  <View style={styles.summarySection}>
-                    <Text style={styles.sectionLabel}>Service Center</Text>
-                    <Text style={styles.sectionValue}>{selectedBooking.serviceCenterName}</Text>
-                  </View>
-
-                  {/* Vehicle Info */}
-                  <View style={styles.summarySection}>
-                    <Text style={styles.sectionLabel}>Vehicle</Text>
-                    <Text style={styles.sectionValue}>
-                      {userVehicles.find(v => v.id === selectedBooking.vehicleId)?.brand} {userVehicles.find(v => v.id === selectedBooking.vehicleId)?.model}
-                    </Text>
-                    <Text style={styles.sectionSubValue}>
-                      {userVehicles.find(v => v.id === selectedBooking.vehicleId)?.plateNumber}
-                    </Text>
-                  </View>
-
-                  <View style={styles.summaryRow}>
-                    <View style={[styles.summarySection, { flex: 1 }]}>
-                      <Text style={styles.sectionLabel}>Date</Text>
-                      <Text style={styles.sectionValue}>{new Date(selectedBooking.bookingDate).toLocaleDateString()}</Text>
-                    </View>
-                    <View style={[styles.summarySection, { flex: 1 }]}>
-                      <Text style={styles.sectionLabel}>Time</Text>
-                      <Text style={styles.sectionValue}>{formatTimeFromBackend(selectedBooking.bookingTime)}</Text>
-                    </View>
-                    <View style={[styles.summarySection, { flex: 1 }]}>
-                      <Text style={styles.sectionLabel}>Est. Duration</Text>
-                      <Text style={styles.sectionValue}>
-                        {formatDuration(selectedBooking.estimatedDurationMins || (selectedBooking as any).durationMins)}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.summarySection}>
-                    <Text style={styles.sectionLabel}>Package Details</Text>
-                    <Text style={[styles.sectionValue, { marginBottom: 8 }]}>{selectedBooking.packageName}</Text>
-                    <View style={styles.bulletListContainer}>
-                      {getPackageBullets(selectedBooking).map((bullet, idx) => (
-                        <View key={idx} style={styles.bulletItemRow}>
-                          <Text style={styles.bulletDot}>•</Text>
-                          <Text style={styles.bulletText}>{bullet}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-
-                  {/* Payment Breakdown (Conditional for Cancelled Bookings) */}
-                  {selectedBooking.status === 'CANCELLED' ? (
-                    <View style={[styles.summarySection, { backgroundColor: '#FEF2F2', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#FCA5A5', marginTop: 8 }]}>
-                      <Text style={[styles.sectionLabel, { marginBottom: 10, color: '#991B1B', fontWeight: '700', fontSize: 13 }]}>Cancellation Price Breakdown</Text>
-
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
-                        <Text style={{ fontSize: 13, color: '#64748B', fontWeight: '500' }}>Total Package Price</Text>
-                        <Text style={{ fontSize: 13, color: '#0F172A', fontWeight: '700' }}>
-                          LKR {(selectedBooking.estimatedCost || 0).toLocaleString()}
-                        </Text>
-                      </View>
-
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
-                        <Text style={{ fontSize: 13, color: '#10B981', fontWeight: '600' }}>Advance Paid</Text>
-                        <Text style={{ fontSize: 13, color: '#10B981', fontWeight: '800' }}>
-                          LKR {(selectedBooking.bookingFee || ((selectedBooking.estimatedCost || 0) * 0.40)).toLocaleString()}
-                        </Text>
-                      </View>
-
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
-                        <Text style={{ fontSize: 13, color: '#DC2626', fontWeight: '600' }}>Penalty Applied</Text>
-                        <Text style={{ fontSize: 13, color: '#DC2626', fontWeight: '800' }}>
-                          - LKR {(selectedBooking.cancellationPenalty || 0).toLocaleString()}
-                        </Text>
-                      </View>
-
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 8, borderTopWidth: 1, borderTopColor: '#FCA5A5' }}>
-                        <Text style={{ fontSize: 13, color: '#059669', fontWeight: '700' }}>Refunded Amount</Text>
-                        <Text style={{ fontSize: 14, color: '#059669', fontWeight: '900' }}>
-                          LKR {Math.max(0, (selectedBooking.bookingFee || ((selectedBooking.estimatedCost || 0) * 0.40)) - (selectedBooking.cancellationPenalty || 0)).toLocaleString()}
-                        </Text>
-                      </View>
-                    </View>
-                  ) : (
-                    <View style={[styles.summarySection, { backgroundColor: '#F8FAFC', padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', marginTop: 8 }]}>
-                      <Text style={[styles.sectionLabel, { marginBottom: 10, color: '#0F172A', fontWeight: '700', fontSize: 13 }]}>Payment Breakdown</Text>
-
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
-                        <Text style={{ fontSize: 13, color: '#64748B', fontWeight: '500' }}>Total Package Price (100%)</Text>
-                        <Text style={{ fontSize: 13, color: '#0F172A', fontWeight: '700' }}>
-                          LKR {(selectedBooking.estimatedCost || 0).toLocaleString()}
-                        </Text>
-                      </View>
-
-                      {selectedBooking.status === 'EXPIRED' ? (
-                        <>
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
-                            <Text style={{ fontSize: 13, color: '#EF4444', fontWeight: '600' }}>Required Advance Fee (40%)</Text>
-                            <Text style={{ fontSize: 13, color: '#EF4444', fontWeight: '800' }}>
-                              LKR {(selectedBooking.bookingFee || ((selectedBooking.estimatedCost || 0) * 0.40)).toLocaleString()} (Unpaid)
-                            </Text>
-                          </View>
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
-                            <Text style={{ fontSize: 13, color: '#64748B', fontWeight: '600' }}>Payment Status</Text>
-                            <Text style={{ fontSize: 13, color: '#EF4444', fontWeight: '800' }}>Expired (0% Paid)</Text>
-                          </View>
-                        </>
-                      ) : selectedBooking.status === 'PENDING_PAYMENT' ? (
-                        <>
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
-                            <Text style={{ fontSize: 13, color: '#E84E0F', fontWeight: '600' }}>Required Advance Fee (40%)</Text>
-                            <Text style={{ fontSize: 13, color: '#E84E0F', fontWeight: '800' }}>
-                              LKR {(selectedBooking.bookingFee || ((selectedBooking.estimatedCost || 0) * 0.40)).toLocaleString()} (Pending)
-                            </Text>
-                          </View>
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
-                            <Text style={{ fontSize: 13, color: '#64748B', fontWeight: '600' }}>Balance Due at Center (60%)</Text>
-                            <Text style={{ fontSize: 13, color: '#64748B', fontWeight: '800' }}>
-                              LKR {(((selectedBooking.estimatedCost || 0) - (selectedBooking.bookingFee || ((selectedBooking.estimatedCost || 0) * 0.40)))).toLocaleString()}
-                            </Text>
-                          </View>
-                        </>
-                      ) : (
-                        <>
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
-                            <Text style={{ fontSize: 13, color: '#10B981', fontWeight: '600' }}>Initial Advance Paid (40%)</Text>
-                            <Text style={{ fontSize: 13, color: '#10B981', fontWeight: '800' }}>
-                              LKR {(selectedBooking.bookingFee || ((selectedBooking.estimatedCost || 0) * 0.40)).toLocaleString()}
-                            </Text>
-                          </View>
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
-                            <Text style={{ fontSize: 13, color: '#E84E0F', fontWeight: '600' }}>Balance Due at Center (60%)</Text>
-                            <Text style={{ fontSize: 13, color: '#E84E0F', fontWeight: '800' }}>
-                              LKR {(((selectedBooking.estimatedCost || 0) - (selectedBooking.bookingFee || ((selectedBooking.estimatedCost || 0) * 0.40)))).toLocaleString()}
-                            </Text>
-                          </View>
-                        </>
-                      )}
-                    </View>
-                  )}
-
-                  <View style={styles.summarySection}>
-                    <Text style={styles.sectionLabel}>Status History & Timeline</Text>
-                    {isLoadingHistory ? (
-                      <ActivityIndicator size="small" color="#E84E0F" style={{ marginTop: 12, alignSelf: 'flex-start' }} />
-                    ) : (
-                      <View style={styles.timelineContainer}>
-                        {statusHistory.map((item, index) => {
-                          const formattedTime = formatDisplayDateTime(item.changedAt);
-                          const isLast = index === statusHistory.length - 1;
-
-                          let iconName = "checkmark";
-                          let iconColor = "#10B981";
-
-                          if (item.statusDisplay?.includes('Rescheduled') || item.changedBy === 'CUSTOMER_RESCHEDULE') {
-                            iconName = "calendar";
-                            iconColor = "#8B5CF6";
-                          } else if (item.status === 'PENDING_PAYMENT' || item.statusDisplay === 'Booking Created') {
-                            iconName = "document-text";
-                            iconColor = "#3B82F6";
-                          } else if (item.status === 'CONFIRMED') {
-                            iconName = "checkmark-circle";
-                            iconColor = "#F97316";
-                          } else if (item.status === 'IN_PROGRESS') {
-                            iconName = "construct";
-                            iconColor = "#2563EB";
-                          } else if (item.status === 'COMPLETED') {
-                            iconName = "checkmark-done-circle";
-                            iconColor = "#10B981";
-                          } else if (item.status === 'CANCELLED') {
-                            iconName = "close-circle";
-                            iconColor = "#EF4444";
-                          }
-
-                          return (
-                            <View key={item.id || index} style={styles.timelineItem}>
-                              <View style={styles.timelineLeftColumn}>
-                                <View style={[styles.timelineDot, { backgroundColor: isLast ? iconColor : '#CBD5E1' }]}>
-                                  <Ionicons name={iconName as any} size={10} color="#FFF" />
-                                </View>
-                                {!isLast && <View style={styles.timelineLine} />}
-                              </View>
-
-                              <View style={styles.timelineRightColumn}>
-                                <Text style={[styles.timelineStatusTitle, isLast && { color: '#0F172A', fontWeight: '800' }]}>
-                                  {item.statusDisplay}
-                                </Text>
-                                <Text style={styles.timelineTimeText}>{formattedTime}</Text>
-                              </View>
-                            </View>
-                          );
-                        })}
-                      </View>
-                    )}
-                  </View>
-
-                  <View style={styles.modalActions}>
-                    {selectedBooking.status === 'COMPLETED' && (
-                      <TouchableOpacity
-                        style={styles.fullInvoiceBtn}
-                        onPress={() => {
-                          setIsSummaryVisible(false);
-                          downloadInvoicePDF(selectedBooking);
-                        }}
-                        activeOpacity={0.8}
-                      >
-                        <Ionicons name="download-outline" size={18} color="#fff" style={{ marginRight: 8 }} />
-                        <Text style={styles.fullInvoiceBtnText}>Download Invoice (PDF)</Text>
-                      </TouchableOpacity>
-                    )}
-
-                    {selectedBooking.status === 'PENDING_PAYMENT' && (
-                      <TouchableOpacity
-                        style={[styles.fullInvoiceBtn, { backgroundColor: '#E84E0F', marginBottom: 0 }]}
-                        onPress={() => handlePayPendingBooking(selectedBooking)}
-                        activeOpacity={0.8}
-                      >
-                        <Ionicons name="card-outline" size={18} color="#fff" style={{ marginRight: 8 }} />
-                        <Text style={styles.fullInvoiceBtnText}>Pay</Text>
-                      </TouchableOpacity>
-                    )}
-
-                    {(selectedBooking.status === 'CONFIRMED' || selectedBooking.status === 'PENDING') && (
-                      <View style={styles.modalSecondaryActions}>
-                        <TouchableOpacity
-                          style={[styles.summaryCancelBtn, { borderColor: '#E84E0F' }]}
-                          onPress={() => {
-                            setIsSummaryVisible(false);
-                            handleReschedule(selectedBooking);
-                          }}
-                        >
-                          <Text style={[styles.summaryCancelBtnText, { color: '#E84E0F' }]}>Reschedule</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[styles.summaryCancelBtn, { borderColor: '#EF4444' }]}
-                          onPress={() => handleCancel(selectedBooking)}
-                        >
-                          <Text style={[styles.summaryCancelBtnText, { color: '#EF4444' }]}>Cancel</Text>
-                        </TouchableOpacity>
-                      </View>
-                    )}
-                  </View>
-                </View>
-              </ScrollView>
-            )}
-          </View>
-        </View>
-      </Modal>
+        booking={selectedBooking}
+        vehicle={selectedBooking ? userVehicles.find(v => v.id === selectedBooking.vehicleId) : undefined}
+        statusHistory={statusHistory}
+        isLoadingHistory={isLoadingHistory}
+        onClose={() => setIsSummaryVisible(false)}
+        onPay={handlePayPendingBooking}
+        onReschedule={handleReschedule}
+        onCancel={handleCancel}
+      />
     </View>
   );
 }
@@ -915,107 +438,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#111827',
     marginLeft: 15,
   },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#F1F5F9',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
-    overflow: 'hidden',
-  },
-  cardMainRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    padding: 12,
-  },
-  dateCol: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingRight: 10,
-    marginRight: 10,
-    borderRightWidth: 1,
-    borderRightColor: '#F1F5F9',
-    minWidth: 38,
-    paddingTop: 2,
-  },
-  dateDay: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#E84E0F',
-    lineHeight: 22,
-  },
-  dateMonth: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#64748B',
-    letterSpacing: 0.5,
-    marginTop: 2,
-  },
-  cardRightCol: {
-    flex: 1,
-  },
   cardHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 2,
-  },
-  statusBadge: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 8,
-    marginTop: 2,
-    marginBottom: 4,
-  },
-  pendingBadge: {
-    backgroundColor: '#FEE2E2',
-  },
-  completedBadge: {
-    backgroundColor: '#D1FAE5',
-  },
-  inProgressBadge: {
-    backgroundColor: '#DBEAFE',
-  },
-  cancelledBadge: {
-    backgroundColor: '#F3F4F6',
-  },
-  statusText: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  pendingText: {
-    color: '#EF4444',
-  },
-  inProgressText: {
-    color: '#2563EB',
-  },
-  completedText: {
-    color: '#10B981',
-  },
-  cancelledText: {
-    color: '#6B7280',
-  },
-  bookingTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  vehicleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  vehicleText: {
-    fontSize: 13,
-    color: '#4B5563',
-    fontWeight: '600',
-    marginLeft: 6,
   },
   priceRow: {
     flexDirection: 'row',
@@ -1075,67 +502,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  emptyContainer: {
-    alignItems: 'center',
-    marginTop: 60,
-  },
-  emptyText: {
-    marginTop: 12,
-    fontSize: 16,
-    color: '#9CA3AF',
-    fontWeight: '600',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  summaryModal: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    padding: 24,
-    maxHeight: '85%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  modalHeaderTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#111827',
-  },
-  modalContent: {
-    paddingBottom: 20,
-  },
-  summarySection: {
-    marginBottom: 20,
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  sectionLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#9CA3AF',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 4,
-  },
-  sectionValue: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#111827',
-  },
-  sectionSubValue: {
-    fontSize: 14,
-    color: '#6B7280',
-    fontWeight: '600',
-  },
   modalStatusBadge: {
     backgroundColor: '#F3F4F6',
     alignSelf: 'flex-start',
@@ -1148,29 +514,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
     color: '#374151',
-  },
-  modalActions: {
-    marginTop: 10,
-  },
-  fullInvoiceBtn: {
-    backgroundColor: '#111827',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 16,
-    borderRadius: 16,
-    marginBottom: 16,
-  },
-  fullInvoiceBtnText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '800',
-    marginRight: 8,
-  },
-  modalSecondaryActions: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
   },
   secondaryBtn: {
     flex: 1,
@@ -1198,190 +541,12 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '800',
   },
-  summaryCancelBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: '#EF4444',
-  },
-  summaryCancelBtnText: {
-    fontSize: 13.5,
-    fontWeight: '800',
-  },
-  cardActionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 8,
-  },
-  cardRescheduleBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    gap: 4,
-  },
-  cardRescheduleText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#334155',
-  },
-  cardCancelBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    gap: 4,
-  },
-  cardCancelText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#334155',
-  },
-  timelineContainer: {
-    marginTop: 10,
-    paddingLeft: 4,
-  },
-  timelineItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginBottom: 12,
-  },
-  timelineLeftColumn: {
-    alignItems: 'center',
-    marginRight: 12,
-    width: 18,
-  },
-  timelineDot: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: '#94A3B8',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   timelineDotActive: {
     backgroundColor: '#10B981',
-  },
-  timelineLine: {
-    width: 2,
-    height: 22,
-    backgroundColor: '#E2E8F0',
-    marginTop: 2,
-  },
-  timelineRightColumn: {
-    flex: 1,
-    paddingTop: 0,
-  },
-  timelineStatusTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#475569',
   },
   timelineStatusTitleActive: {
     color: '#0F172A',
     fontWeight: '800',
-  },
-  timelineTimeText: {
-    fontSize: 11,
-    color: '#94A3B8',
-    marginTop: 1,
-    fontWeight: '500',
-  },
-  statusBadgeContainer: {
-    marginTop: 4,
-    alignSelf: 'flex-start',
-    backgroundColor: '#FFF7ED',
-    borderWidth: 1,
-    borderColor: '#FFEDD5',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  statusBadgeText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#E84E0F',
-  },
-  bulletListContainer: {
-    marginTop: 4,
-    paddingLeft: 2,
-  },
-  bulletItemRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginBottom: 6,
-  },
-  bulletDot: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#E84E0F',
-    marginRight: 8,
-    lineHeight: 20,
-  },
-  bulletText: {
-    fontSize: 13,
-    color: '#475569',
-    flex: 1,
-    lineHeight: 20,
-    fontWeight: '500',
-  },
-  arrivalNoticeBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFF7ED',
-    borderWidth: 1,
-    borderColor: '#FED7AA',
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
-    marginTop: 10,
-    marginBottom: 4,
-    gap: 6,
-  },
-  arrivalNoticeText: {
-    fontSize: 12,
-    color: '#C2410C',
-    fontWeight: '700',
-    flex: 1,
-  },
-  completedInvoiceContainer: {
-    marginTop: 6,
-  },
-  cardDivider: {
-    height: 1,
-    backgroundColor: '#F1F5F9',
-    marginTop: 8,
-    marginBottom: 8,
-  },
-  invoiceLinkBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    alignSelf: 'flex-end',
-    gap: 6,
-    paddingVertical: 2,
-  },
-  invoiceLinkText: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#000000ff',
   },
 });
   

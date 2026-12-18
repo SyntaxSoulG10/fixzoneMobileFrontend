@@ -2,7 +2,6 @@ import React from 'react';
 import {
   View,
   ScrollView,
-  StyleSheet,
   StatusBar,
   ViewStyle,
   KeyboardAvoidingView,
@@ -11,8 +10,8 @@ import {
   Keyboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { COLORS } from '../../constants/colors';
 
+import { makeThemedStyles, useTheme, useThemedStyles } from '../../context/theme_context';
 interface ScreenContainerProps {
   children: React.ReactNode;
   style?: ViewStyle;
@@ -26,13 +25,15 @@ const ScreenContainer: React.FC<ScreenContainerProps> = ({
   scrollable = true,
   disableKeyboardDismiss = false,
 }) => {
+  const { colors, isDark } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const content = (
     <View style={[styles.inner, style]}>{children}</View>
   );
 
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={colors.background} />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboardAvoid}
@@ -59,10 +60,10 @@ const ScreenContainer: React.FC<ScreenContainerProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = makeThemedStyles(({ colors }) => ({
   safe: {
     flex: 1,
-    backgroundColor: COLORS.background,
+    backgroundColor: colors.background,
   },
   keyboardAvoid: {
     flex: 1,
@@ -79,7 +80,7 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 32,
   },
-});
+}));
 
 
 export default ScreenContainer;

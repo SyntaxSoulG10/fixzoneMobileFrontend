@@ -1,19 +1,21 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, usePathname } from 'expo-router';
 import { useAuth } from '../../context/auth_context';
-import { useUser } from '../../context/UserContext';
+import { makeThemedStyles, useTheme, useThemedStyles } from '../../context/theme_context';
 
 export default function CustomDrawer(props: any) {
   const router = useRouter();
   const pathname = usePathname();
   const { logout, user: authUser } = useAuth();
-  const { user } = useUser();
-  
-  const displayName = authUser?.fullName || user.name;
-  const displayPhone = authUser?.phone || user.mobile;
-  const displayImage = authUser?.profilePictureUrl || user.profileImage;
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+
+  const displayName = authUser?.fullName || '';
+  const displayPhone = authUser?.phone || '';
+  const displayImage = authUser?.profilePictureUrl || null;
 
   const menuItems = [
     { label: 'Dash Board', icon: 'grid-outline', route: '/(tabs)' },
@@ -45,17 +47,19 @@ export default function CustomDrawer(props: any) {
         {displayImage ? (
           <Image source={{ uri: displayImage }} style={styles.avatar} />
         ) : (
-          <View style={[styles.avatar, { backgroundColor: '#F3F4F6', alignItems: 'center', justifyContent: 'center' }]}>
-            <Ionicons name="person" size={50} color="#6B7280" />
+          <View style={[styles.avatar, styles.avatarPlaceholder]}>
+            <Ionicons name="person" size={50} color={colors.textSecondary} />
           </View>
         )}
         <Text style={styles.userName}>{displayName}</Text>
         <Text style={styles.userPhone}>{displayPhone}</Text>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.editButton}
           onPress={() => navigateTo('/profile')}
+          accessibilityRole="button"
+          accessibilityLabel="Edit profile"
         >
-          <Ionicons name="create-outline" size={14} color="#000" />
+          <Ionicons name="create-outline" size={14} color={colors.text} />
           <Text style={styles.editButtonText}>Edit</Text>
         </TouchableOpacity>
       </View>
@@ -69,11 +73,13 @@ export default function CustomDrawer(props: any) {
               key={item.label}
               style={[styles.menuItem, isActive && styles.activeMenuItem]}
               onPress={() => navigateTo(item.route)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isActive }}
             >
               <Ionicons 
                 name={item.icon as any} 
                 size={24} 
-                color={isActive ? '#E84E0F' : '#374151'} 
+                color={isActive ? colors.primary : colors.text} 
               />
               <Text style={[styles.menuLabel, isActive && styles.activeMenuLabel]}>
                 {item.label}
@@ -84,20 +90,20 @@ export default function CustomDrawer(props: any) {
       </View>
 
       {/* Logout at Bottom */}
-      <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-        <Ionicons name="log-out-outline" size={24} color="#E84E0F" />
+      <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} accessibilityRole="button">
+        <Ionicons name="log-out-outline" size={24} color={colors.primary} />
         <Text style={styles.logoutText}>Logout</Text>
       </TouchableOpacity>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = makeThemedStyles(({ colors }) => ({
   container: {
     flex: 1,
     paddingTop: 60,
     paddingHorizontal: 20,
-    backgroundColor: '#fff',
+    backgroundColor: colors.background,
   },
   profileSection: {
     marginBottom: 40,
@@ -109,23 +115,28 @@ const styles = StyleSheet.create({
     borderRadius: 50,
     marginBottom: 16,
     borderWidth: 2,
-    borderColor: '#F3F4F6',
+    borderColor: colors.divider,
+  },
+  avatarPlaceholder: {
+    backgroundColor: colors.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   userName: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#111827',
+    color: colors.text,
   },
   userPhone: {
     fontSize: 14,
-    color: '#6B7280',
+    color: colors.textSecondary,
     fontWeight: '600',
     marginBottom: 8,
   },
   editButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.surfaceMuted,
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 8,
@@ -134,7 +145,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     marginLeft: 4,
-    color: '#000',
+    color: colors.text,
   },
   menuContainer: {
     flex: 1,
@@ -148,16 +159,16 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   activeMenuItem: {
-    backgroundColor: '#FFF7ED',
+    backgroundColor: colors.primarySoft,
   },
   menuLabel: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#111827',
+    color: colors.text,
     marginLeft: 16,
   },
   activeMenuLabel: {
-    color: '#E84E0F',
+    color: colors.primary,
   },
   logoutButton: {
     flexDirection: 'row',
@@ -165,13 +176,13 @@ const styles = StyleSheet.create({
     paddingVertical: 20,
     paddingHorizontal: 12,
     borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
+    borderTopColor: colors.divider,
     marginBottom: 20,
   },
   logoutText: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#111827',
+    color: colors.text,
     marginLeft: 16,
   },
-});
+}));

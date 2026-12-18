@@ -25,6 +25,21 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Quality checks
+
+| Command | What it does |
+| --- | --- |
+| `npm run typecheck` | TypeScript, no emit |
+| `npm run lint` | ESLint via `expo lint` |
+| `npm test` | Jest unit and component tests (`jest-expo` preset) |
+| `npm run test:watch` | Jest in watch mode |
+
+CI runs all three on every push and pull request to `develop` and `main` (see `.github/workflows/ci.yml`).
+
+Tests live next to the code in `__tests__` folders. Screen tests go in `test/screens` (not under `app/`, which expo-router treats as routes). Use `renderWithProviders` from `test/render.tsx` for anything that reads the theme.
+
+> Native modules added recently (`expo-secure-store`, `@react-native-community/netinfo`) need a new development build: `npx expo run:android` / `npx expo run:ios` or an EAS build.
+
 ## Get a fresh project
 
 When you're ready, run:

@@ -30,11 +30,11 @@ const SearchBar = forwardRef<TextInput, SearchBarProps>(function SearchBar(
           autoFocus={autoFocus}
         />
         {value.length > 0 && (
-          <TouchableOpacity onPress={() => onChangeText('')} style={styles.clearButton}>
+          <TouchableOpacity onPress={() => onChangeText('')} style={styles.clearButton} accessibilityRole="button" accessibilityLabel="Clear search">
             <Ionicons name="close-circle" size={20} color="#9CA3AF" />
           </TouchableOpacity>
         )}
-        <TouchableOpacity style={styles.filterButton} onPress={onFilterPress}>
+        <TouchableOpacity style={styles.filterButton} onPress={onFilterPress} accessibilityRole="button" accessibilityLabel="Filters">
           <Ionicons name="options-outline" size={24} color={COLORS.primary} />
         </TouchableOpacity>
       </View>

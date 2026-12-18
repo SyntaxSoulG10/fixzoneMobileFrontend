@@ -5,22 +5,23 @@ import {
   StyleSheet,
   TouchableOpacity,
   FlatList,
-  ActivityIndicator,
   StatusBar,
   ScrollView,
-  Modal,
-  TouchableWithoutFeedback,
+  RefreshControl,
 } from 'react-native';
+import { usePullToRefresh } from '../hooks/usePullToRefresh';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
-import { serviceCenterService, ServiceCenterDTO } from '../services/serviceCenterService';
+import { useInfiniteServiceCenters } from '../hooks/useServiceCenterQueries';
+import { SkeletonList } from '../components/ui/Skeleton';
+import PackageSortModal from '../components/packages/PackageSortModal';
 import { calculateDistance } from '../utils/location_utils';
-import { COLORS } from '../constants/colors';
 import FilterBottomSheet, { FilterState } from '../components/home/FilterBottomSheet';
 import ServicePackageCard from '../components/home/ServicePackageCard';
 import { extractFilterOptions } from '../utils/filter_utils';
+import { logger } from '../utils/logger';
 
 export interface DisplayPackageItem {
   packageId: string;
@@ -41,8 +42,6 @@ export interface DisplayPackageItem {
 
 export default function ServicePackagesScreen() {
   const router = useRouter();
-  const [isLoading, setIsLoading] = useState(true);
-  const [centers, setCenters] = useState<ServiceCenterDTO[]>([]);
   const [userLocation, setUserLocation] = useState<Location.LocationObject | null>(null);
 
   // Sorting states
@@ -52,15 +51,19 @@ export default function ServicePackagesScreen() {
 
   // Sort modal state
   const [isSortModalVisible, setIsSortModalVisible] = useState(false);
-  const [tempSortDistance, setTempSortDistance] = useState<boolean>(true);
-  const [tempSortPrice, setTempSortPrice] = useState<boolean>(false);
-  const [tempSortDirection, setTempSortDirection] = useState<'asc' | 'desc'>('asc');
 
   // Pagination states (15 results per page)
   const PAGE_SIZE = 15;
   const [currentPage, setCurrentPage] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
-  const [isFetchingMore, setIsFetchingMore] = useState(false);
+  const {
+    centers,
+    isLoading,
+    hasNextPage: hasMore,
+    isFetchingNextPage: isFetchingMore,
+    fetchNextPage,
+    refetch,
+  } = useInfiniteServiceCenters(PAGE_SIZE);
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
   const flatListRef = useRef<FlatList>(null);
 
   // Filter bottom sheet state
@@ -74,69 +77,26 @@ export default function ServicePackagesScreen() {
 
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
 
-  const loadPageData = async (pageNum: number, isInitial = false) => {
-    try {
-      if (isInitial) {
-        setIsLoading(true);
-      } else {
-        setIsFetchingMore(true);
-      }
-
-      // Fetch user location on initial load
-      if (isInitial && !userLocation) {
-        try {
-          let { status } = await Location.requestForegroundPermissionsAsync();
-          if (status === 'granted') {
-            let location = await Location.getLastKnownPositionAsync({});
-            if (!location) {
-              location = await Location.getCurrentPositionAsync({
-                accuracy: Location.Accuracy.Balanced,
-              });
-            }
-            if (location) setUserLocation(location);
+  // Fetch user location once, for distance display and sorting.
+  useEffect(() => {
+    const fetchLocation = async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status === 'granted') {
+          let location = await Location.getLastKnownPositionAsync({});
+          if (!location) {
+            location = await Location.getCurrentPositionAsync({
+              accuracy: Location.Accuracy.Balanced,
+            });
           }
-        } catch (e) {
-          console.log('Location services unavailable, defaulting to N/A');
+          if (location) setUserLocation(location);
         }
+      } catch {
+        logger.debug('Location services unavailable, defaulting to N/A');
       }
-
-      // Fetch paginated service centers from backend
-      const res = await serviceCenterService.getAllServiceCenters(pageNum, PAGE_SIZE);
-      const newCenters = res.content || [];
-
-      if (isInitial) {
-        setCenters(newCenters);
-      } else {
-        // Append new page items avoiding duplicates
-        setCenters(prev => {
-          const existingIds = new Set(prev.map(c => c.centerId));
-          const filtered = newCenters.filter(c => !existingIds.has(c.centerId));
-          return [...prev, ...filtered];
-        });
-      }
-
-      // Determine if more pages exist
-      setHasMore(!res.last && newCenters.length > 0);
-    } catch (err) {
-      console.error('Failed to load packages data:', err);
-    } finally {
-      setIsLoading(false);
-      setIsFetchingMore(false);
-    }
-  };
-
-  useEffect(() => {
-    loadPageData(0, true);
+    };
+    fetchLocation();
   }, []);
-
-  // Sync temp sort state when opening modal
-  useEffect(() => {
-    if (isSortModalVisible) {
-      setTempSortDistance(sortDistance);
-      setTempSortPrice(sortPrice);
-      setTempSortDirection(sortDirection);
-    }
-  }, [isSortModalVisible, sortDistance, sortPrice, sortDirection]);
 
   // Extract filter options
   const { availableVehicles, availableServices } = useMemo(() => {
@@ -263,8 +223,7 @@ export default function ServicePackagesScreen() {
 
     // Fetch next backend page if user approaches end of cached centers
     if ((pageIndex + 1) * PAGE_SIZE > centers.length && hasMore && !isFetchingMore) {
-      const nextBackendPage = Math.floor(centers.length / PAGE_SIZE) + 1;
-      loadPageData(nextBackendPage, false);
+      fetchNextPage();
     }
   };
 
@@ -299,7 +258,7 @@ export default function ServicePackagesScreen() {
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={handleBack} style={styles.headerSide}>
+        <TouchableOpacity onPress={handleBack} style={styles.headerSide} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="chevron-back" size={28} color="#000" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Service Packages</Text>
@@ -323,9 +282,8 @@ export default function ServicePackagesScreen() {
 
       {/* Package List */}
       {isLoading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
-          <Text style={styles.loadingText}>Loading Packages...</Text>
+        <View style={styles.skeletonContainer}>
+          <SkeletonList count={4} variant="card" />
         </View>
       ) : (
         <FlatList
@@ -334,6 +292,9 @@ export default function ServicePackagesScreen() {
           keyExtractor={(item) => item.packageId}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#E84E0F']} tintColor="#E84E0F" />
+          }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Ionicons name="cube-outline" size={48} color="#9CA3AF" />
@@ -447,135 +408,16 @@ export default function ServicePackagesScreen() {
         />
       )}
 
-      {/* Funnel Sort & Filter Centered Popup Overlay */}
-      <Modal
+      <PackageSortModal
         visible={isSortModalVisible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setIsSortModalVisible(false)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPressOut={() => setIsSortModalVisible(false)}
-        >
-          <TouchableWithoutFeedback>
-            <View style={styles.modalContent}>
-              {/* Modal Header */}
-              <View style={styles.modalHeader}>
-                <View style={styles.modalHeaderTitleRow}>
-                  <Ionicons name="funnel-outline" size={20} color="#E84E0F" style={{ marginRight: 8 }} />
-                  <Text style={styles.modalTitle}>Sort & Filter Options</Text>
-                </View>
-                <TouchableOpacity onPress={() => setIsSortModalVisible(false)}>
-                  <Ionicons name="close" size={24} color="#111827" />
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
-                {/* Sort By Section */}
-                <Text style={styles.sectionHeaderLabel}>Sort By</Text>
-
-                {/* Distance */}
-                <TouchableOpacity
-                  style={styles.checkboxOption}
-                  onPress={() => {
-                    if (tempSortDistance && !tempSortPrice) return;
-                    setTempSortDistance(!tempSortDistance);
-                  }}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons
-                    name={tempSortDistance ? 'checkbox' : 'square-outline'}
-                    size={22}
-                    color={tempSortDistance ? '#E84E0F' : '#94A3B8'}
-                  />
-                  <Text style={[styles.checkboxLabel, tempSortDistance && styles.checkboxLabelActive]}>
-                    Distance
-                  </Text>
-                </TouchableOpacity>
-
-                {/* Price */}
-                <TouchableOpacity
-                  style={styles.checkboxOption}
-                  onPress={() => {
-                    if (tempSortPrice && !tempSortDistance) return;
-                    setTempSortPrice(!tempSortPrice);
-                  }}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons
-                    name={tempSortPrice ? 'checkbox' : 'square-outline'}
-                    size={22}
-                    color={tempSortPrice ? '#E84E0F' : '#94A3B8'}
-                  />
-                  <Text style={[styles.checkboxLabel, tempSortPrice && styles.checkboxLabelActive]}>
-                    Price
-                  </Text>
-                </TouchableOpacity>
-
-                {/* Ascending */}
-                <TouchableOpacity
-                  style={styles.checkboxOption}
-                  onPress={() => setTempSortDirection('asc')}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons
-                    name={tempSortDirection === 'asc' ? 'radio-button-on' : 'radio-button-off'}
-                    size={22}
-                    color={tempSortDirection === 'asc' ? '#E84E0F' : '#94A3B8'}
-                  />
-                  <Text style={[styles.checkboxLabel, tempSortDirection === 'asc' && styles.checkboxLabelActive]}>
-                    Ascending
-                  </Text>
-                </TouchableOpacity>
-
-                {/* Descending */}
-                <TouchableOpacity
-                  style={styles.checkboxOption}
-                  onPress={() => setTempSortDirection('desc')}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons
-                    name={tempSortDirection === 'desc' ? 'radio-button-on' : 'radio-button-off'}
-                    size={22}
-                    color={tempSortDirection === 'desc' ? '#E84E0F' : '#94A3B8'}
-                  />
-                  <Text style={[styles.checkboxLabel, tempSortDirection === 'desc' && styles.checkboxLabelActive]}>
-                    Descending
-                  </Text>
-                </TouchableOpacity>
-              </ScrollView>
-
-              {/* Modal Footer Actions */}
-              <View style={styles.modalFooter}>
-                <TouchableOpacity
-                  style={styles.modalResetBtn}
-                  onPress={() => {
-                    setTempSortDistance(true);
-                    setTempSortPrice(false);
-                    setTempSortDirection('asc');
-                  }}
-                >
-                  <Text style={styles.modalResetBtnText}>Reset</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.modalApplyBtn}
-                  onPress={() => {
-                    setSortDistance(tempSortDistance);
-                    setSortPrice(tempSortPrice);
-                    setSortDirection(tempSortDirection);
-                    setIsSortModalVisible(false);
-                  }}
-                >
-                  <Text style={styles.modalApplyBtnText}>Apply Sorting</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </TouchableWithoutFeedback>
-        </TouchableOpacity>
-      </Modal>
+        value={{ distance: sortDistance, price: sortPrice, direction: sortDirection }}
+        onClose={() => setIsSortModalVisible(false)}
+        onApply={sort => {
+          setSortDistance(sort.distance);
+          setSortPrice(sort.price);
+          setSortDirection(sort.direction);
+        }}
+      />
 
       {/* Filter Bottom Sheet */}
       <FilterBottomSheet
@@ -659,16 +501,10 @@ const styles = StyleSheet.create({
     color: '#E84E0F',
     marginLeft: 6,
   },
-  loadingContainer: {
+  skeletonContainer: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 14,
-    color: '#64748B',
-    fontWeight: '500',
+    paddingHorizontal: 20,
+    paddingTop: 16,
   },
   listContent: {
     paddingHorizontal: 20,
@@ -800,109 +636,10 @@ const styles = StyleSheet.create({
     color: '#64748B',
     marginTop: 4,
   },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-  },
-  modalContent: {
-    width: '100%',
-    maxWidth: 340,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 24,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    elevation: 10,
-    paddingBottom: 20,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  modalHeaderTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#111827',
-  },
-  modalBody: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-  },
-  sectionHeaderLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#64748B',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 12,
-  },
-  checkboxOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  checkboxLabel: {
-    fontSize: 15,
-    fontWeight: '500',
-    color: '#334155',
-    marginLeft: 12,
-  },
-  checkboxLabelActive: {
-    color: '#E84E0F',
-    fontWeight: '700',
-  },
   divider: {
     height: 1,
     backgroundColor: '#F1F5F9',
     marginVertical: 16,
-  },
-  modalFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-  },
-  modalResetBtn: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: '#F1F5F9',
-    alignItems: 'center',
-  },
-  modalResetBtnText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#475569',
-  },
-  modalApplyBtn: {
-    flex: 2,
-    paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: '#E84E0F',
-    alignItems: 'center',
-  },
-  modalApplyBtnText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#FFFFFF',
   },
   paginationContainer: {
     flexDirection: 'row',

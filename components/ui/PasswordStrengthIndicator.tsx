@@ -1,7 +1,9 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+import { makeThemedStyles, useTheme, useThemedStyles } from '../../context/theme_context';
+import { getPasswordChecks, getPasswordScore } from '../../utils/validation';
 interface PasswordStrengthIndicatorProps {
   password: string;
   showMinLengthHint?: boolean;
@@ -11,36 +13,39 @@ export default function PasswordStrengthIndicator({
   password,
   showMinLengthHint = true,
 }: PasswordStrengthIndicatorProps) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const hasPassword = password.length > 0;
-  const hasMinLength = password.length >= 8;
-  const hasUpper = /[A-Z]/.test(password);
-  const hasLower = /[a-z]/.test(password);
-  const hasNumber = /[0-9]/.test(password);
-  const hasSpecial = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password);
-
-  const score = [hasMinLength, hasUpper, hasLower, hasNumber, hasSpecial].filter(Boolean).length;
+  const {
+    minLength: hasMinLength,
+    upper: hasUpper,
+    lower: hasLower,
+    number: hasNumber,
+    special: hasSpecial,
+  } = getPasswordChecks(password);
+  const score = getPasswordScore(password);
 
   let activeBars = 0;
   let label = '';
-  let color = '#10B981';
+  let color = colors.success;
 
   if (hasPassword) {
     if (score <= 1) {
       activeBars = 1;
       label = 'Weak';
-      color = '#EF4444';
+      color = colors.error;
     } else if (score <= 3) {
       activeBars = 2;
       label = 'Medium';
-      color = '#F59E0B';
+      color = colors.warning;
     } else if (score === 4) {
       activeBars = 3;
       label = 'Good';
-      color = '#10B981';
+      color = colors.success;
     } else {
       activeBars = 4;
       label = 'Strong';
-      color = '#10B981';
+      color = colors.success;
     }
   }
 
@@ -86,12 +91,14 @@ export default function PasswordStrengthIndicator({
 }
 
 function CheckItem({ met, label }: { met: boolean; label: string }) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.checkItem}>
       <Ionicons
         name="checkmark-circle"
         size={13}
-        color={met ? '#10B981' : '#52525B'}
+        color={met ? colors.success : '#52525B'}
         style={{ marginRight: 2 }}
       />
       <Text style={[styles.checkLabel, { color: met ? '#374151' : '#6B7280' }]}>
@@ -101,7 +108,7 @@ function CheckItem({ met, label }: { met: boolean; label: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = makeThemedStyles(({ colors }) => ({
   container: {
     marginTop: 6,
     marginBottom: 14,
@@ -148,4 +155,4 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
   },
-});
+}));

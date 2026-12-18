@@ -1,37 +1,37 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image, ScrollView, Alert, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, Dimensions } from 'react-native';
+import { Image } from 'expo-image';
+import { showSuccess, showError } from '../utils/feedback';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system';
 import { File, Paths } from 'expo-file-system';
 import ScreenContainer from '../components/ui/ScreenContainer';
 import AppInput from '../components/ui/AppInput';
 import AppButton from '../components/ui/AppButton';
 import { COLORS } from '../constants/colors';
-import { useUser } from '../context/UserContext';
 import { useAuth } from '../context/auth_context';
 import { authService } from '../services/authService';
 import { imageKitService } from '../services/imageKitService';
+import { logger } from '../utils/logger';
 
 const { width } = Dimensions.get('window');
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { user: localUser, updateUser } = useUser();
   const { user: authUser, updateAuthUser, refreshProfile, logout } = useAuth();
 
   // Form State
-  const [name, setName] = useState(authUser?.fullName || localUser.name);
-  const [mobile, setMobile] = useState(authUser?.phone || localUser.mobile);
-  const [email, setEmail] = useState(authUser?.email || localUser.email);
-  const [profileImage, setProfileImage] = useState<string | null>(authUser?.profilePictureUrl || localUser.profileImage);
+  const [name, setName] = useState(authUser?.fullName || '');
+  const [mobile, setMobile] = useState(authUser?.phone || '');
+  const [email, setEmail] = useState(authUser?.email || '');
+  const [profileImage, setProfileImage] = useState<string | null>(authUser?.profilePictureUrl || null);
   const [isSaving, setIsSaving] = useState(false);
 
   useFocusEffect(
     React.useCallback(() => {
       refreshProfile();
-    }, [])
+    }, [refreshProfile])
   );
 
   React.useEffect(() => {
@@ -78,8 +78,8 @@ export default function ProfileScreen() {
         
         setProfileImage(destinationFile.uri);
       } catch (error: any) {
-        console.error('Error saving image:', error);
-        Alert.alert('Save Failed', `Details: ${error.message || 'Unknown error'}`);
+        logger.error('Error saving image:', error);
+        showError('Couldn’t save photo', error.message || undefined);
         setProfileImage(result.assets[0].uri);
       }
     }
@@ -138,14 +138,11 @@ export default function ProfileScreen() {
         });
       }
 
-      // 4. Update local UserContext
-      updateUser({ name, mobile, email, profileImage });
-      
-      Alert.alert('Success', 'Profile updated successfully!');
+      showSuccess('Profile updated');
       router.back();
     } catch (error: any) {
-      console.error('Profile Update Error:', error);
-      Alert.alert('Update Failed', `Details: ${error.message || 'Check your connection or backend logs'}`);
+      logger.error('Profile Update Error:', error);
+      showError('Update failed', error.message || 'Check your connection and try again.');
     } finally {
       setIsSaving(false);
     }
@@ -173,7 +170,7 @@ export default function ProfileScreen() {
     <ScreenContainer scrollable={false} disableKeyboardDismiss={true}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.headerSide} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.headerSide} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="chevron-back" size={28} color="#000" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>My Profile</Text>

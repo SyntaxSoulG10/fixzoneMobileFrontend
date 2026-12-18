@@ -1,4 +1,5 @@
 import { request } from './api';
+import { logger } from '../utils/logger';
 
 export interface ImageKitAuthParams {
   token: string;
@@ -62,7 +63,7 @@ export const imageKitService = {
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error('ImageKit direct upload error:', errorText);
+      logger.error('ImageKit direct upload error:', errorText);
       throw new Error(`ImageKit Upload Failed: ${response.statusText}`);
     }
 

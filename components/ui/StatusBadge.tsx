@@ -1,25 +1,28 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 import { isServiceCenterOpen } from '../../utils/businessHours';
 
+import { makeThemedStyles, useTheme, useThemedStyles } from '../../context/theme_context';
 interface StatusBadgeProps {
   openingHours?: string;
 }
 
 export default function StatusBadge({ openingHours }: StatusBadgeProps) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const status = isServiceCenterOpen(openingHours);
 
-  let bgColor = '#F3F4F6';
-  let textColor = '#6B7280';
+  let bgColor = colors.surfaceMuted;
+  let textColor = colors.textSecondary;
   let text = 'Hours unavailable';
 
   if (status === true) {
-    bgColor = '#DCFCE7'; // Light green
-    textColor = '#166534'; // Dark green
+    bgColor = colors.successSoft;
+    textColor = colors.successStrong;
     text = 'OPEN';
   } else if (status === false) {
-    bgColor = '#FEE2E2'; // Light red
-    textColor = '#991B1B'; // Dark red
+    bgColor = colors.errorSoft;
+    textColor = colors.errorStrong;
     text = 'CLOSED';
   }
 
@@ -35,7 +38,7 @@ export default function StatusBadge({ openingHours }: StatusBadgeProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = makeThemedStyles(({ colors }) => ({
   container: {
     alignItems: 'flex-end',
     justifyContent: 'center',
@@ -53,7 +56,7 @@ const styles = StyleSheet.create({
   },
   hoursText: {
     fontSize: 12,
-    color: '#4B5563',
+    color: colors.textSecondary,
     fontWeight: '500',
   },
-});
+}));

@@ -1,11 +1,12 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions, Alert, ActivityIndicator } from 'react-native';
+import { showSuccess } from '../../utils/feedback';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useBookings } from '../../context/BookingContext';
-import { vehicleService, VehicleResponse } from '../../services/vehicleService';
-import { bookingService } from '../../services/bookingService';
+import { useBookings, useAvailableSlots } from '../../hooks/useBookingQueries';
+import { useUserVehicles } from '../../hooks/useVehicleQueries';
 import { useAuth } from '../../context/auth_context';
+import { logger } from '../../utils/logger';
 
 const { width } = Dimensions.get('window');
 
@@ -48,26 +49,17 @@ export default function RescheduleScreen() {
   const { user: authUser } = useAuth();
 
   const booking = bookings.find(b => b.bookingId === bookingId);
-  const [userVehicles, setUserVehicles] = useState<VehicleResponse[]>([]);
-  const [availableSlots, setAvailableSlots] = useState<string[]>([]);
-  const [isLoadingSlots, setIsLoadingSlots] = useState<boolean>(false);
-
-  React.useEffect(() => {
-    const fetchVehicles = async () => {
-      if (!authUser?.userId) return;
-      try {
-        const data = await vehicleService.getVehiclesByUser(authUser.userId);
-        setUserVehicles(data);
-      } catch (e) {
-        console.error('Failed to fetch vehicles in reschedule', e);
-      }
-    };
-    fetchVehicles();
-  }, [authUser?.userId]);
+  const { data: userVehicles = [] } = useUserVehicles();
 
   const vehicle = userVehicles.find(v => v.id === booking?.vehicleId);
 
   const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());
+  const selectedDateStr = selectedDate
+    ? `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`
+    : undefined;
+  const slotsQuery = useAvailableSlots(booking?.centerId, selectedDateStr, booking?.packageId);
+  const availableSlots = useMemo(() => slotsQuery.data ?? [], [slotsQuery.data]);
+  const isLoadingSlots = slotsQuery.isFetching;
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
 
   // Helper to format "08:00 AM" to "08:00" for backend checking
@@ -101,25 +93,8 @@ export default function RescheduleScreen() {
   }, [availableSlots, booking, selectedDate]);
 
   useEffect(() => {
-    const fetchSlots = async () => {
-      if (!booking?.centerId || !selectedDate) return;
-      try {
-        setIsLoadingSlots(true);
-        const year = selectedDate.getFullYear();
-        const month = String(selectedDate.getMonth() + 1).padStart(2, '0');
-        const day = String(selectedDate.getDate()).padStart(2, '0');
-        const dateStr = `${year}-${month}-${day}`;
-
-        const slots = await bookingService.getAvailableSlots(booking.centerId, dateStr, booking.packageId);
-        setAvailableSlots(slots);
-      } catch (err) {
-        console.error('Failed to fetch available slots in reschedule:', err);
-      } finally {
-        setIsLoadingSlots(false);
-      }
-    };
-    fetchSlots();
-  }, [selectedDate, booking?.centerId, booking?.packageId]);
+    if (slotsQuery.error) logger.error('Failed to fetch available slots in reschedule:', slotsQuery.error);
+  }, [slotsQuery.error]);
 
   const dates = useMemo(() => {
     const arr: Date[] = [];
@@ -179,9 +154,8 @@ export default function RescheduleScreen() {
 
       try {
         await rescheduleBooking(booking.bookingId, newDateStr, newTimeStr);
-        Alert.alert('Success', 'Your booking has been rescheduled successfully.', [
-          { text: 'OK', onPress: () => router.back() }
-        ]);
+        showSuccess('Booking rescheduled', 'Your new time has been saved.');
+        router.back();
       } catch (e: any) {
         Alert.alert('Cannot Reschedule', e.message || 'Failed to reschedule booking. Please try another time slot.');
       }
@@ -253,7 +227,7 @@ export default function RescheduleScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="chevron-back" size={24} color="#000" />
         </TouchableOpacity>
         <View style={styles.headerTitleContainer}>

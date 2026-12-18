@@ -1,12 +1,12 @@
 import React from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Dimensions } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { VehicleType } from '../../constants/mock_data';
 import { isServiceCenterOpen } from '../../utils/businessHours';
 
-const { width } = Dimensions.get('window');
 
 interface ServiceCenterCardProps {
   id: string;
@@ -155,7 +155,7 @@ export default function ServiceCenterCard({
         <Image
           source={image ? (typeof image === 'string' ? { uri: image } : image) : defaultImage}
           style={styles.premiumImage}
-          resizeMode="cover"
+          contentFit="cover"
         />
         <LinearGradient
           colors={['transparent', 'rgba(0,0,0,0.7)']}

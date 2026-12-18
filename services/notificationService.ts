@@ -3,6 +3,7 @@ import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { request } from './api';
+import { logger } from '../utils/logger';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -16,7 +17,7 @@ Notifications.setNotificationHandler({
 
 export async function registerForPushNotificationsAsync(): Promise<string | null> {
   if (!Device.isDevice) {
-    console.log('Push notifications require a physical device');
+    logger.debug('Push notifications require a physical device');
     return null;
   }
 
@@ -29,7 +30,7 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
   }
 
   if (finalStatus !== 'granted') {
-    console.log('Notification permission denied');
+    logger.debug('Notification permission denied');
     return null;
   }
 
@@ -55,10 +56,9 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
       projectId,
     });
 
-    console.log('Expo Push Token:', token.data);
     return token.data;
   } catch (error) {
-    console.error('Error fetching Expo Push Token:', error);
+    logger.error('Error fetching Expo Push Token:', error);
     return null;
   }
 }

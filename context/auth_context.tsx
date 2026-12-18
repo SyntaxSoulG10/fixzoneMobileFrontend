@@ -1,17 +1,25 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authService, LoginRequest, LoginResponse, RegisterRequest } from '../services/authService';
-import { setUnauthorizedListener, clearCache } from '../services/api';
+import { setUnauthorizedListener } from '../services/api';
 import { notificationService, registerForPushNotificationsAsync } from '../services/notificationService';
+import { tokenStorage } from '../utils/tokenStorage';
+import { queryClient } from '../services/queryClient';
+import { logger } from '../utils/logger';
+
+/** The signed-in user's profile. The auth token is kept separately in secure storage. */
+export type AuthUser = Omit<LoginResponse, 'token'>;
+
+const USER_KEY = 'user';
 
 interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
-  user: LoginResponse | null;
+  user: AuthUser | null;
   login: (credentials: LoginRequest) => Promise<void>;
   signup: (data: RegisterRequest) => Promise<void>;
-  updateAuthUser: (newData: Partial<LoginResponse>) => void;
+  updateAuthUser: (newData: Partial<AuthUser>) => void;
   refreshProfile: () => Promise<void>;
   logout: () => Promise<void>;
   error: string | null;
@@ -20,40 +28,49 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function stripToken({ token: _token, ...profile }: LoginResponse): AuthUser {
+  return profile;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [user, setUser] = useState<LoginResponse | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSessionExpired = async () => {
-    await clearCache();
-    await AsyncStorage.multiRemove(['token', 'user', 'userRole']);
+  // Prevents several failing requests from each showing a "Session Expired" alert.
+  const sessionExpiredHandled = useRef(false);
+
+  /** Removes all locally stored auth state. Used by both logout and session expiry. */
+  const clearSession = useCallback(async () => {
+    // Drop all cached server data so the next user never sees the previous user's data.
+    queryClient.clear();
+    await tokenStorage.clear();
     setUser(null);
     setIsAuthenticated(false);
-    setError('Session expired. Please log in again.');
+  }, []);
 
-    Alert.alert(
-      'Session Expired',
-      'Your account session is no longer valid or user record was not found. Please log in again.',
-      [
-        {
-          text: 'Log Out',
-          onPress: async () => {
-            await clearCache();
-            await AsyncStorage.multiRemove(['token', 'user', 'userRole']);
-            setUser(null);
-            setIsAuthenticated(false);
-          },
-        },
-      ],
-      { cancelable: false }
-    );
+  const startSession = async (response: LoginResponse) => {
+    const profile = stripToken(response);
+    await tokenStorage.set(response.token);
+    await AsyncStorage.setItem(USER_KEY, JSON.stringify(profile));
+    sessionExpiredHandled.current = false;
+    setUser(profile);
+    setIsAuthenticated(true);
   };
 
-  const refreshProfile = async () => {
+  const updateAuthUser = useCallback((newData: Partial<AuthUser>) => {
+    setUser(prev => {
+      if (!prev) return null;
+      const updated = { ...prev, ...newData };
+      AsyncStorage.setItem(USER_KEY, JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
+  const refreshProfile = useCallback(async () => {
     try {
-      const token = await AsyncStorage.getItem('token');
+      const token = await tokenStorage.get();
       if (!token) return;
       const remoteProfile = await authService.getProfile();
       if (remoteProfile) {
@@ -65,44 +82,63 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
       }
     } catch (e) {
-      console.log('Background profile sync skipped:', e);
+      logger.debug('Background profile sync skipped:', e);
     }
-  };
-
-  const syncPushToken = async () => {
-    try {
-      const token = await registerForPushNotificationsAsync();
-      if (token) {
-        await notificationService.savePushToken(token);
-        console.log('Push notification token synced with backend:', token);
-      }
-    } catch (e) {
-      console.log('Push token sync skipped:', e);
-    }
-  };
+  }, [updateAuthUser]);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      syncPushToken();
-    }
+    if (!isAuthenticated) return;
+    const syncPushToken = async () => {
+      try {
+        const token = await registerForPushNotificationsAsync();
+        if (token) {
+          await notificationService.savePushToken(token);
+        }
+      } catch (e) {
+        logger.debug('Push token sync skipped:', e);
+      }
+    };
+    syncPushToken();
   }, [isAuthenticated]);
 
   useEffect(() => {
     setUnauthorizedListener(() => {
-      handleSessionExpired();
+      if (sessionExpiredHandled.current) return;
+      sessionExpiredHandled.current = true;
+
+      clearSession();
+      setError('Session expired. Please log in again.');
+      Alert.alert(
+        'Session Expired',
+        'Your session is no longer valid. Please log in again.',
+        [{ text: 'OK' }],
+        { cancelable: false }
+      );
     });
 
     const checkAuth = async () => {
       try {
-        const storedUser = await AsyncStorage.getItem('user');
-        if (storedUser) {
-          setUser(JSON.parse(storedUser));
+        const [storedUser, token] = await Promise.all([
+          AsyncStorage.getItem(USER_KEY),
+          tokenStorage.get(),
+        ]);
+        if (storedUser && token) {
+          const parsed = JSON.parse(storedUser) as LoginResponse | AuthUser;
+          // Older app versions stored the token inside the user object; drop it.
+          const profile = 'token' in parsed ? stripToken(parsed as LoginResponse) : parsed;
+          if ('token' in parsed) {
+            await AsyncStorage.setItem(USER_KEY, JSON.stringify(profile));
+          }
+          setUser(profile);
           setIsAuthenticated(true);
           // Sync fresh profile from database in background
           refreshProfile();
+        } else if (storedUser || token) {
+          // Partial state (e.g. token missing) is not a valid session.
+          await tokenStorage.clear();
         }
       } catch (e) {
-        console.error('Failed to load auth state', e);
+        logger.error('Failed to load auth state', e);
       } finally {
         setIsLoading(false);
       }
@@ -113,6 +149,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       setUnauthorizedListener(null);
     };
+    // Run once on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const login = async (credentials: LoginRequest) => {
@@ -120,12 +158,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     try {
       const response = await authService.login(credentials);
-      await AsyncStorage.setItem('user', JSON.stringify(response));
-      await AsyncStorage.setItem('token', response.token);
-      setUser(response);
-      setIsAuthenticated(true);
+      await startSession(response);
     } catch (e: any) {
-      setError(e.message || 'Login failed');
+      setError(e?.message || 'Login failed');
       throw e;
     } finally {
       setIsLoading(false);
@@ -137,42 +172,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     try {
       const response = await authService.registerCustomer(data);
-      await AsyncStorage.setItem('user', JSON.stringify(response));
-      await AsyncStorage.setItem('token', response.token);
-      setUser(response);
-      setIsAuthenticated(true);
+      await startSession(response);
     } catch (e: any) {
-      setError(e.message || 'Signup failed');
+      setError(e?.message || 'Signup failed');
       throw e;
     } finally {
       setIsLoading(false);
     }
   };
 
-  const updateAuthUser = (newData: Partial<LoginResponse>) => {
-    setUser(prev => {
-      if (!prev) return null;
-      const updated = { ...prev, ...newData };
-      AsyncStorage.setItem('user', JSON.stringify(updated));
-      return updated;
-    });
-  };
-
   const logout = async () => {
     setIsLoading(true);
     try {
-      await clearCache();
-      await AsyncStorage.removeItem('user');
-      await AsyncStorage.removeItem('token');
-      setUser(null);
-      setIsAuthenticated(false);
+      await clearSession();
       setError(null);
     } catch (e) {
-      console.error('Logout failed', e);
+      logger.error('Logout failed', e);
     } finally {
       setIsLoading(false);
     }
   };
+
   const clearError = () => {
     setError(null);
   };

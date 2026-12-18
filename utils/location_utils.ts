@@ -1,4 +1,5 @@
 import { Linking, Platform } from 'react-native';
+import { logger } from './logger';
 
 /**
  * Calculates the great-circle distance between two points on the Earth's surface
@@ -52,7 +53,7 @@ export const openDirections = async (lat: number, lng: number, label: string) =>
       await Linking.openURL(webUrl);
     }
   } catch (error) {
-    console.error("Could not open maps", error);
+    logger.error("Could not open maps", error);
     await Linking.openURL(webUrl); // Ultimate fallback
   }
 };

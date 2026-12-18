@@ -1,116 +1,86 @@
-import React, { useEffect, useRef } from 'react';
-import { useAuth } from '../context/auth_context';
-import { notificationService } from '../services/notificationService';
+import { useEffect, useRef } from 'react';
 import Toast from 'react-native-toast-message';
 import { Vibration } from 'react-native';
-import { useRouter } from 'expo-router';
+import { router } from 'expo-router';
+import { useAuth } from '../context/auth_context';
 import { initNotificationPopupSetting, getNotificationPopupEnabledSync } from '../utils/notification_settings';
+import { useInboxNotifications, refreshNotifications } from '../hooks/useNotificationQueries';
 
-let triggerCheck: (() => void) | null = null;
+const NOTIFICATION_POLL_INTERVAL_MS = 15_000;
 
 // Module-level persistent set to prevent duplicate toasts across screen remounts
 const globalShownNotificationIds = new Set<string>();
 
+/** Fetch notifications immediately (e.g. after an action that creates one). */
 export const checkNotificationsNow = () => {
-  if (triggerCheck) {
-    triggerCheck();
-  }
+  refreshNotifications();
 };
 
+/**
+ * Keeps the shared inbox query refreshed and shows a toast for each new unread
+ * notification. Renders nothing.
+ */
 export default function NotificationPoller() {
   const { isAuthenticated, user } = useAuth();
   const isInitialFetch = useRef(true);
-  const router = useRouter();
+  const { data: inbox } = useInboxNotifications({ refetchInterval: NOTIFICATION_POLL_INTERVAL_MS });
 
   useEffect(() => {
     initNotificationPopupSetting();
   }, []);
 
+  // Reset when the user signs out so the next sign-in doesn't toast old items.
   useEffect(() => {
-    if (!isAuthenticated || !user) {
+    if (!isAuthenticated || !user?.userId) {
       isInitialFetch.current = true;
+    }
+  }, [isAuthenticated, user?.userId]);
+
+  useEffect(() => {
+    if (!inbox) return;
+    const unread = inbox.filter(n => !n.isRead);
+
+    if (isInitialFetch.current) {
+      // On app launch, record all existing unread notification IDs so old notifications never pop up Toasts repeatedly
+      unread.forEach(n => globalShownNotificationIds.add(n.id));
+      isInitialFetch.current = false;
       return;
     }
 
-    const poll = async () => {
-      try {
-        const notifications = await notificationService.getNotifications();
+    unread.forEach(n => {
+      if (globalShownNotificationIds.has(n.id)) return;
 
-        // Find unread notifications
-        const unread = notifications.filter(n => !n.isRead);
+      // Always record ID to prevent duplicate handling across polls
+      globalShownNotificationIds.add(n.id);
 
-        const parseNotificationTime = (dateStr: string) => {
-          if (!dateStr) return 0;
-          const formatted = dateStr.includes('Z') || dateStr.includes('+') ? dateStr : `${dateStr}Z`;
-          const time = new Date(formatted).getTime();
-          return isNaN(time) ? new Date(dateStr).getTime() : time;
-        };
-
-        if (isInitialFetch.current) {
-          // On app launch, record all existing unread notification IDs so old notifications never pop up Toasts repeatedly
-          unread.forEach(n => {
-            globalShownNotificationIds.add(n.id);
-          });
-          isInitialFetch.current = false;
-          return;
-        }
-
-        // Process unread notifications arriving in real-time or recently created
-        unread.forEach(n => {
-          if (!globalShownNotificationIds.has(n.id)) {
-            // Always record ID to prevent duplicate handling across polls
-            globalShownNotificationIds.add(n.id);
-
-            // Check if user has enabled banner pop-up notifications
-            const popupsEnabled = getNotificationPopupEnabledSync();
-            if (!popupsEnabled) {
-              return; // Skip Toast and Vibration, but notification remains saved and in inbox
-            }
-
-            try {
-              Vibration.vibrate();
-            } catch (e) {
-              // Ignore vibration error
-            }
-
-            const rawType = (n.type || '').toLowerCase();
-            const toastType = ['success', 'error', 'warning', 'info'].includes(rawType) ? rawType : 'info';
-
-            Toast.show({
-              type: toastType,
-              text1: n.title,
-              text2: n.message,
-              position: 'top',
-              visibilityTime: 6000,
-              onPress: () => {
-                Toast.hide();
-                const target = n.targetUrl === '/bookings' ? '/(tabs)/history' : (n.targetUrl || '/notifications');
-                router.push(target as any);
-              }
-            });
-          }
-        });
-      } catch (error: any) {
-        if (error?.message === 'SESSION_EXPIRED') {
-          return;
-        }
-        console.log('Error polling notifications:', error);
+      // Check if user has enabled banner pop-up notifications
+      if (!getNotificationPopupEnabledSync()) {
+        return; // Skip Toast and Vibration, but notification remains saved and in inbox
       }
-    };
 
-    triggerCheck = poll;
+      try {
+        Vibration.vibrate();
+      } catch {
+        // Ignore vibration error
+      }
 
-    // Initial check immediately on mount
-    poll();
+      const rawType = (n.type || '').toLowerCase();
+      const toastType = ['success', 'error', 'warning', 'info'].includes(rawType) ? rawType : 'info';
 
-    // Poll every 4 seconds for instant real-time updates
-    const intervalId = setInterval(poll, 4000);
-
-    return () => {
-      triggerCheck = null;
-      clearInterval(intervalId);
-    };
-  }, [isAuthenticated, user]);
+      Toast.show({
+        type: toastType,
+        text1: n.title,
+        text2: n.message,
+        position: 'top',
+        visibilityTime: 6000,
+        onPress: () => {
+          Toast.hide();
+          const target = n.targetUrl === '/bookings' ? '/(tabs)/history' : (n.targetUrl || '/notifications');
+          router.push(target as any);
+        }
+      });
+    });
+  }, [inbox]);
 
   return null;
 }

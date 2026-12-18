@@ -1,48 +1,31 @@
-import React, { useState, useCallback } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import React from 'react';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../constants/colors';
-import { MOCK_USER } from '../../constants/mock_data';
 
 import { useNavigation } from '@react-navigation/native';
 import { DrawerNavigationProp } from '@react-navigation/drawer';
 
-import { useRouter, useFocusEffect } from 'expo-router';
-import { useUser } from '../../context/UserContext';
+import { useRouter } from 'expo-router';
 import { useAuth } from '../../context/auth_context';
-import { notificationService } from '../../services/notificationService';
+import { useHasUnreadNotifications } from '../../hooks/useNotificationQueries';
 
 export default function HomeHeader() {
   const navigation = useNavigation<DrawerNavigationProp<any>>();
   const router = useRouter();
-  const { user } = useUser();
   const { user: authUser } = useAuth();
-  const [hasUnread, setHasUnread] = useState(false);
+  // Shares the inbox query kept fresh by NotificationPoller.
+  const hasUnread = useHasUnreadNotifications();
 
-  useFocusEffect(
-    useCallback(() => {
-      const fetchUnreadStatus = async () => {
-        if (!authUser?.userId) return;
-        try {
-          const notifications = await notificationService.getNotifications();
-          const unread = notifications.some(n => !n.isRead);
-          setHasUnread(unread);
-        } catch (error) {
-          console.log('Error fetching notifications for header:', error);
-        }
-      };
-      fetchUnreadStatus();
-    }, [authUser?.userId])
-  );
-
-  const fullName = authUser?.fullName || user.name;
+  const fullName = authUser?.fullName || '';
   const nameParts = fullName.trim().split(/\s+/);
   const lastName = nameParts.length > 0 ? nameParts[nameParts.length - 1] : '';
 
   return (
     <View style={styles.headerContainer}>
       <View style={styles.leftSection}>
-        <TouchableOpacity style={styles.menuButton} onPress={() => navigation.openDrawer()}>
+        <TouchableOpacity style={styles.menuButton} onPress={() => navigation.openDrawer()} accessibilityRole="button" accessibilityLabel="Open menu">
           <Ionicons name="menu" size={28} color={COLORS.primary} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginRight: 16 }}>
@@ -52,11 +35,16 @@ export default function HomeHeader() {
       </View>
 
       <View style={styles.rightSection}>
-        <TouchableOpacity style={styles.profileButton} onPress={() => router.push('/profile')}>
+        <TouchableOpacity
+          style={styles.profileButton}
+          onPress={() => router.push('/profile')}
+          accessibilityRole="button"
+          accessibilityLabel="Profile"
+        >
           <View style={styles.avatarBorder}>
-            {(authUser?.profilePictureUrl || user.profileImage) ? (
+            {authUser?.profilePictureUrl ? (
               <Image
-                source={{ uri: authUser?.profilePictureUrl || user.profileImage || '' }}
+                source={{ uri: authUser.profilePictureUrl }}
                 style={styles.avatar}
               />
             ) : (
@@ -66,7 +54,12 @@ export default function HomeHeader() {
             )}
           </View>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.notificationBtn} onPress={() => router.push('/notifications')}>
+        <TouchableOpacity
+          style={styles.notificationBtn}
+          onPress={() => router.push('/notifications')}
+          accessibilityRole="button"
+          accessibilityLabel={hasUnread ? 'Notifications, unread' : 'Notifications'}
+        >
           <Ionicons name="notifications-outline" size={28} color="#000" />
           {hasUnread && <View style={styles.unreadDot} />}
         </TouchableOpacity>

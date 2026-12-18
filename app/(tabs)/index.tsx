@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { View, Text, ScrollView, FlatList, TouchableOpacity, ActivityIndicator, TouchableWithoutFeedback, Keyboard, StyleSheet, RefreshControl } from 'react-native';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { View, Text, ScrollView, FlatList, TouchableOpacity, TouchableWithoutFeedback, Keyboard, StyleSheet, RefreshControl } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -9,24 +9,31 @@ import PromoBanner from '../../components/home/PromoBanner';
 import VehicleCard from '../../components/home/VehicleCard';
 import ServiceCenterCard from '../../components/home/ServiceCenterCard';
 import FilterBottomSheet, { FilterState } from '../../components/home/FilterBottomSheet';
-import { useBookings } from '../../context/BookingContext';
-import { useAuth } from '../../context/auth_context';
-import { vehicleService, VehicleResponse } from '../../services/vehicleService';
-import { bookingService } from '../../services/bookingService';
-import { serviceCenterService, ServiceCenterDTO } from '../../services/serviceCenterService';
-import { getDaysSinceService, getLastServiceDate } from '../../utils/date_utils';
+import { useBookings, useCustomerBookings } from '../../hooks/useBookingQueries';
+import { useUserVehicles } from '../../hooks/useVehicleQueries';
+import { useNearbyServiceCenters, useTrustedCenters } from '../../hooks/useServiceCenterQueries';
+import { getLastServiceDate } from '../../utils/date_utils';
 import * as Location from 'expo-location';
 import { calculateDistance } from '../../utils/location_utils';
 import { applyFilters, extractFilterOptions } from '../../utils/filter_utils';
+import { logger } from '../../utils/logger';
+import { usePullToRefresh } from '../../hooks/usePullToRefresh';
+import { SkeletonCard, SkeletonList } from '../../components/ui/Skeleton';
+import ErrorState from '../../components/ui/ErrorState';
 
 export default function HomeScreen() {
-  const { user: authUser } = useAuth();
   const { pendingBookings } = useBookings();
-  const [vehicles, setVehicles] = useState<VehicleResponse[]>([]);
-  const [vehicleLastServiceMap, setVehicleLastServiceMap] = useState<Record<string, string>>({});
-  const [isLoadingVehicles, setIsLoadingVehicles] = useState(true);
-  const [trustedCenters, setTrustedCenters] = useState<ServiceCenterDTO[]>([]);
-  const [isLoadingTrusted, setIsLoadingTrusted] = useState(true);
+  const vehiclesQuery = useUserVehicles();
+  const bookingsQuery = useCustomerBookings();
+  const vehicles = useMemo(() => vehiclesQuery.data ?? [], [vehiclesQuery.data]);
+  const isLoadingVehicles = vehiclesQuery.isLoading;
+  const vehicleLastServiceMap = useMemo(() => {
+    const serviceMap: Record<string, string> = {};
+    vehicles.forEach(vehicle => {
+      serviceMap[vehicle.id] = getLastServiceDate(vehicle.id, bookingsQuery.data ?? [], vehicle.lastServiceDate);
+    });
+    return serviceMap;
+  }, [vehicles, bookingsQuery.data]);
   const [isFilterVisible, setIsFilterVisible] = useState(false);
   const [filters, setFilters] = useState<FilterState>({
     distance: '',
@@ -36,13 +43,6 @@ export default function HomeScreen() {
   });
 
   const [userLocation, setUserLocation] = useState<Location.LocationObject | null>(null);
-  const [isLocationLoading, setIsLocationLoading] = useState(false);
-  const hasFetchedVehicles = useRef(false);
-  const hasFetchedTrusted = useRef(false);
-  const [nearbyCenters, setNearbyCenters] = useState<ServiceCenterDTO[]>([]);
-  const [isLoadingNearby, setIsLoadingNearby] = useState(false);
-  const [nearbyError, setNearbyError] = useState<string | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
 
   useEffect(() => {
     const fetchLocation = async () => {
@@ -58,98 +58,46 @@ export default function HomeScreen() {
           });
         }
         if (location) setUserLocation(location);
-      } catch (e) {
-        console.log('Location services unavailable on device');
+      } catch {
+        logger.debug('Location services unavailable on device');
       }
     };
     fetchLocation();
   }, []);
 
-  const fetchNearbyCenters = useCallback(async (lat: number, lng: number) => {
-    try {
-      setIsLoadingNearby(true);
-      setNearbyError(null);
-      const res = await serviceCenterService.getNearbyServiceCenters(lat, lng, 15, 0, 10);
-      setNearbyCenters(res.content);
-    } catch (e) {
-      console.error('Failed to fetch nearby centers', e);
-      setNearbyError('Unable to load service centers.');
-    } finally {
-      setIsLoadingNearby(false);
-    }
-  }, []);
+  const trustedQuery = useTrustedCenters();
+  const trustedCenters = useMemo(() => trustedQuery.data ?? [], [trustedQuery.data]);
+  const isLoadingTrusted = trustedQuery.isLoading;
+
+  // Nearby centers load once the device location is known.
+  const nearbyQuery = useNearbyServiceCenters(userLocation?.coords.latitude, userLocation?.coords.longitude);
+  const nearbyCenters = useMemo(() => nearbyQuery.data ?? [], [nearbyQuery.data]);
+  const isLoadingNearby = nearbyQuery.isLoading;
+  const nearbyError = nearbyQuery.isError ? 'Unable to load service centers.' : null;
 
   useEffect(() => {
-    if (!authUser?.userId) return;
-    if (userLocation) {
-      fetchNearbyCenters(userLocation.coords.latitude, userLocation.coords.longitude);
-    } else if (userLocation === null && !isLocationLoading) {
-      // If location denied or unavailable, fetch all centers instead of nearby
-      // (Or we can just show empty / fallback message)
-    }
-  }, [userLocation, fetchNearbyCenters, authUser?.userId]);
+    if (trustedQuery.error) logger.error('Failed to fetch trusted centers', trustedQuery.error);
+    if (nearbyQuery.error) logger.error('Failed to fetch nearby centers', nearbyQuery.error);
+  }, [trustedQuery.error, nearbyQuery.error]);
 
-  const fetchTrustedCenters = useCallback(async () => {
-    if (!authUser?.userId) return;
-    try {
-      if (!hasFetchedTrusted.current) {
-        setIsLoadingTrusted(true);
-      }
-      const data = await serviceCenterService.getTrustedCenters(authUser.userId);
-      setTrustedCenters(data);
-      hasFetchedTrusted.current = true;
-    } catch (e) {
-      console.error('Failed to fetch trusted centers', e);
-    } finally {
-      setIsLoadingTrusted(false);
-    }
-  }, [authUser?.userId]);
+  const { refetch: refetchVehicles } = vehiclesQuery;
+  const { refetch: refetchTrusted } = trustedQuery;
+  const { refetch: refetchNearby } = nearbyQuery;
+  const hasLocation = !!userLocation;
 
-  const fetchVehicles = useCallback(async () => {
-    if (!authUser?.userId) return;
-    try {
-      if (!hasFetchedVehicles.current) {
-        setIsLoadingVehicles(true);
-      }
-      const [vehicleData, bookingData] = await Promise.all([
-        vehicleService.getVehiclesByUser(authUser.userId),
-        bookingService.getBookingsByCustomer(authUser.userId)
-      ]);
-
-      setVehicles(vehicleData);
-      hasFetchedVehicles.current = true;
-
-      const serviceMap: Record<string, string> = {};
-      vehicleData.forEach(vehicle => {
-        serviceMap[vehicle.id] = getLastServiceDate(vehicle.id, bookingData, vehicle.lastServiceDate);
-      });
-      setVehicleLastServiceMap(serviceMap);
-    } catch (e) {
-      console.error('Failed to fetch vehicles', e);
-    } finally {
-      setIsLoadingVehicles(false);
-    }
-  }, [authUser?.userId]);
+  const refetchAll = useCallback(() => {
+    const tasks: Promise<unknown>[] = [refetchVehicles(), refetchTrusted()];
+    if (hasLocation) tasks.push(refetchNearby());
+    return Promise.all(tasks);
+  }, [refetchVehicles, refetchTrusted, refetchNearby, hasLocation]);
 
   useFocusEffect(
     useCallback(() => {
-      fetchVehicles();
-      fetchTrustedCenters();
-      if (authUser?.userId && userLocation) {
-        fetchNearbyCenters(userLocation.coords.latitude, userLocation.coords.longitude);
-      }
-    }, [fetchVehicles, fetchTrustedCenters, userLocation, fetchNearbyCenters, authUser?.userId])
+      refetchAll();
+    }, [refetchAll])
   );
 
-  const onRefresh = useCallback(async () => {
-    setIsRefreshing(true);
-    await Promise.all([
-      fetchVehicles(),
-      fetchTrustedCenters(),
-      (authUser?.userId && userLocation) ? fetchNearbyCenters(userLocation.coords.latitude, userLocation.coords.longitude) : Promise.resolve()
-    ]);
-    setIsRefreshing(false);
-  }, [fetchVehicles, fetchTrustedCenters, userLocation, fetchNearbyCenters, authUser?.userId]);
+  const { refreshing: isRefreshing, onRefresh } = usePullToRefresh(refetchAll);
 
   const router = useRouter();
 
@@ -257,7 +205,10 @@ export default function HomeScreen() {
             </View>
 
             {isLoadingVehicles ? (
-              <ActivityIndicator color="#E84E0F" />
+              <View style={styles.skeletonRow}>
+                <SkeletonCard imageHeight={128} style={styles.skeletonCard} />
+                <SkeletonCard imageHeight={128} style={styles.skeletonCard} />
+              </View>
             ) : vehicles.length > 0 ? (
               <FlatList
                 data={vehicles}
@@ -300,7 +251,10 @@ export default function HomeScreen() {
             </View>
 
             {isLoadingTrusted ? (
-              <ActivityIndicator color="#E84E0F" />
+              <View style={styles.skeletonRow}>
+                <SkeletonCard imageHeight={128} style={styles.skeletonCard} />
+                <SkeletonCard imageHeight={128} style={styles.skeletonCard} />
+              </View>
             ) : sortedTrustedCenters.length > 0 ? (
               <FlatList
                 data={sortedTrustedCenters}
@@ -321,7 +275,7 @@ export default function HomeScreen() {
               />
             ) : (
               <Text style={{ color: '#6B7280', textAlign: 'center', marginVertical: 10 }}>
-                You haven't visited any service centers yet.
+                You haven&apos;t visited any service centers yet.
               </Text>
             )}
           </View>
@@ -336,17 +290,9 @@ export default function HomeScreen() {
             </View>
 
             {isLoadingNearby ? (
-              <ActivityIndicator color="#E84E0F" size="large" style={{ marginVertical: 20 }} />
+              <SkeletonList count={3} />
             ) : nearbyError ? (
-              <View style={{ alignItems: 'center', padding: 20 }}>
-                <Text style={{ color: '#EF4444', marginBottom: 10 }}>{nearbyError}</Text>
-                <TouchableOpacity
-                  style={{ backgroundColor: '#E84E0F', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 }}
-                  onPress={() => userLocation && fetchNearbyCenters(userLocation.coords.latitude, userLocation.coords.longitude)}
-                >
-                  <Text style={{ color: 'white', fontWeight: '600' }}>Retry</Text>
-                </TouchableOpacity>
-              </View>
+              <ErrorState message={nearbyError} onRetry={() => refetchNearby()} />
             ) : sortedNearbyCenters.length > 0 ? (
               sortedNearbyCenters.map((center: any) => (
                 <ServiceCenterCard
@@ -383,6 +329,14 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  skeletonRow: {
+    flexDirection: 'row',
+  },
+  skeletonCard: {
+    width: 256,
+    marginRight: 16,
+    marginBottom: 0,
+  },
   container: {
     flex: 1,
     backgroundColor: '#FFFFFF',

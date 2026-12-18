@@ -3,14 +3,13 @@ import {
   View,
   Text,
   TouchableOpacity,
-  StyleSheet,
   Modal,
   FlatList,
   TouchableWithoutFeedback,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../constants/colors';
 
+import { makeThemedStyles, useTheme, useThemedStyles } from '../../context/theme_context';
 interface AppDropdownProps {
   label?: string;
   value: string;
@@ -32,6 +31,8 @@ const AppDropdown: React.FC<AppDropdownProps> = ({
   disabled = false,
   onDisabledPress,
 }) => {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [modalVisible, setModalVisible] = useState(false);
 
   const handleSelect = (item: string) => {
@@ -62,11 +63,15 @@ const AppDropdown: React.FC<AppDropdownProps> = ({
         ]}
         onPress={handlePress}
         activeOpacity={disabled ? 0.9 : 0.8}
+        accessibilityRole="combobox"
+        accessibilityLabel={label || placeholder}
+        accessibilityValue={value ? { text: value } : undefined}
+        accessibilityState={{ disabled: !!disabled, expanded: modalVisible }}
       >
         <Text style={[styles.input, !value && styles.placeholderText]}>
           {value || placeholder}
         </Text>
-        <Ionicons name="chevron-down" size={20} color={COLORS.primary} style={styles.iconBtn} />
+        <Ionicons name="chevron-down" size={20} color={colors.primary} style={styles.iconBtn} />
       </TouchableOpacity>
 
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
@@ -86,8 +91,13 @@ const AppDropdown: React.FC<AppDropdownProps> = ({
             <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>{label || 'Select'}</Text>
-                <TouchableOpacity onPress={() => setModalVisible(false)}>
-                  <Ionicons name="close" size={24} color={COLORS.text} />
+                <TouchableOpacity
+                  onPress={() => setModalVisible(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
+                  hitSlop={8}
+                >
+                  <Ionicons name="close" size={24} color={colors.text} />
                 </TouchableOpacity>
               </View>
               <FlatList
@@ -100,6 +110,8 @@ const AppDropdown: React.FC<AppDropdownProps> = ({
                       value === item && styles.optionItemSelected,
                     ]}
                     onPress={() => handleSelect(item)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: value === item }}
                   >
                     <Text
                       style={[
@@ -110,7 +122,7 @@ const AppDropdown: React.FC<AppDropdownProps> = ({
                       {item}
                     </Text>
                     {value === item && (
-                      <Ionicons name="checkmark-circle" size={20} color={COLORS.primary} />
+                      <Ionicons name="checkmark-circle" size={20} color={colors.primary} />
                     )}
                   </TouchableOpacity>
                 )}
@@ -124,49 +136,49 @@ const AppDropdown: React.FC<AppDropdownProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = makeThemedStyles(({ colors }) => ({
   wrapper: {
     marginBottom: 16,
   },
   label: {
     fontSize: 14,
     fontWeight: '600',
-    color: COLORS.text,
+    color: colors.text,
     marginBottom: 8,
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: 12,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     paddingHorizontal: 14,
     height: 54,
   },
   inputFocused: {
-    borderColor: COLORS.primary,
+    borderColor: colors.primary,
   },
   inputError: {
-    borderColor: COLORS.error,
+    borderColor: colors.error,
   },
   inputDisabled: {
-    backgroundColor: '#F9FAFB',
-    borderColor: '#E5E7EB',
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
   },
   input: {
     flex: 1,
     fontSize: 15,
-    color: COLORS.text,
+    color: colors.text,
   },
   placeholderText: {
-    color: COLORS.textMuted,
+    color: colors.textMuted,
   },
   iconBtn: {
     padding: 4,
   },
   errorText: {
-    color: COLORS.error,
+    color: colors.error,
     fontSize: 12,
     marginTop: 4,
   },
@@ -176,7 +188,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     maxHeight: '60%',
@@ -188,12 +200,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: colors.border,
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#000',
+    color: colors.text,
   },
   list: {
     paddingHorizontal: 16,
@@ -205,10 +217,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: colors.divider,
   },
   optionItemSelected: {
-    backgroundColor: '#fff7ed',
+    backgroundColor: colors.primarySoft,
     borderRadius: 8,
     paddingHorizontal: 10,
     marginHorizontal: -10,
@@ -216,12 +228,12 @@ const styles = StyleSheet.create({
   },
   optionText: {
     fontSize: 16,
-    color: COLORS.text,
+    color: colors.text,
   },
   optionTextSelected: {
-    color: COLORS.primary,
+    color: colors.primary,
     fontWeight: '700',
   },
-});
+}));
 
 export default AppDropdown;

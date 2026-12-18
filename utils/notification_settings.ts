@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { logger } from './logger';
 
 const STORAGE_KEY = '@settings_notification_popup_enabled';
 
@@ -22,7 +23,7 @@ export const initNotificationPopupSetting = async (): Promise<boolean> => {
       inMemoryPopupEnabled = true;
     }
   } catch (e) {
-    console.error('Failed to load notification popup preference:', e);
+    logger.error('Failed to load notification popup preference:', e);
     inMemoryPopupEnabled = true;
   } finally {
     isInitialized = true;
@@ -56,13 +57,13 @@ export const setNotificationPopupEnabled = async (enabled: boolean): Promise<voi
     try {
       listener(enabled);
     } catch (e) {
-      console.error('Error in notification popup listener:', e);
+      logger.error('Error in notification popup listener:', e);
     }
   });
   try {
     await AsyncStorage.setItem(STORAGE_KEY, String(enabled));
   } catch (e) {
-    console.error('Failed to save notification popup preference:', e);
+    logger.error('Failed to save notification popup preference:', e);
   }
 };
 

@@ -6,6 +6,7 @@ import { vehicleService } from './vehicleService';
 import { serviceCenterService } from './serviceCenterService';
 import { authService } from './authService';
 import { request } from './api';
+import { logger } from '../utils/logger';
 
 export interface InvoiceBackendDTO {
   invoiceId: string;
@@ -368,7 +369,7 @@ export const downloadInvoicePDF = async (bookingIdOrBooking: string | BookingRes
       Alert.alert('PDF Generated', `Invoice PDF generated successfully at:\n${uri}`);
     }
   } catch (error) {
-    console.error('Error generating invoice PDF:', error);
+    logger.error('Error generating invoice PDF:', error);
     Alert.alert('Download Error', 'Could not generate invoice PDF. Please try again.');
   } finally {
     isGeneratingPDF = false;
