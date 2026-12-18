@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image, ScrollView, ActivityIndicator, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { vehicleService, VehicleResponse } from '../../services/vehicleService';
+import { useVehicle } from '../../hooks/useVehicleQueries';
 import { logger } from '../../utils/logger';
 import { useAuth } from '../../context/auth_context';
 import { useBookings } from '../../hooks/useBookingQueries';
@@ -32,16 +32,7 @@ export default function InitialPaymentScreen() {
   };
 
   // Load the real vehicle so its photo can be shown (name/plate come from params).
-  const [vehicleData, setVehicleData] = useState<VehicleResponse | null>(null);
-  useEffect(() => {
-    if (!vehicleId) return;
-    let cancelled = false;
-    vehicleService
-      .getVehicleById(vehicleId as string)
-      .then(v => { if (!cancelled) setVehicleData(v); })
-      .catch(e => logger.debug('Could not load vehicle for payment summary', e));
-    return () => { cancelled = true; };
-  }, [vehicleId]);
+  const { data: vehicleData } = useVehicle(vehicleId as string | undefined);
 
   const vehicle = {
     name: (vehicleName as string) || (vehicleData ? `${vehicleData.brand} ${vehicleData.model}` : 'Your Vehicle'),

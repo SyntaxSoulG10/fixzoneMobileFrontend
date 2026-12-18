@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Modal, Alert, Dimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,9 +10,9 @@ import AppButton from '../../components/ui/AppButton';
 import AppDropdown from '../../components/ui/AppDropdown';
 import { COLORS } from '../../constants/colors';
 import { useAuth } from '../../context/auth_context';
-import { useBookings } from '../../hooks/useBookingQueries';
-import { vehicleService, VehicleResponse } from '../../services/vehicleService';
-import { bookingService } from '../../services/bookingService';
+import { useBookings, useCustomerBookings } from '../../hooks/useBookingQueries';
+import { useUserVehicles, useCreateVehicle, useUpdateVehicle, useDeleteVehicle } from '../../hooks/useVehicleQueries';
+import { VehicleResponse } from '../../services/vehicleService';
 import { imageKitService } from '../../services/imageKitService';
 import { getDaysSinceService, getLastServiceDate, formatDisplayDate } from '../../utils/date_utils';
 import { getVehicleIcon, formatLicenseNumber, validateLicenseNumber, formatVehicleModel, validateVehicleModel } from '../../utils/vehicle_utils';
@@ -51,9 +51,20 @@ export default function VehiclesScreen() {
   const { add, backOnSave } = useGlobalSearchParams<{ add?: string; backOnSave?: string }>();
   const { user: authUser } = useAuth();
   const { pendingBookings } = useBookings();
-  const [vehicles, setVehicles] = useState<VehicleResponse[]>([]);
-  const [vehicleLastServiceMap, setVehicleLastServiceMap] = useState<Record<string, string>>({});
-  const [isLoading, setIsLoading] = useState(true);
+  const vehiclesQuery = useUserVehicles();
+  const bookingsQuery = useCustomerBookings();
+  const createVehicleMutation = useCreateVehicle();
+  const updateVehicleMutation = useUpdateVehicle();
+  const deleteVehicleMutation = useDeleteVehicle();
+  const vehicles = useMemo(() => vehiclesQuery.data ?? [], [vehiclesQuery.data]);
+  const isLoading = vehiclesQuery.isLoading;
+  const vehicleLastServiceMap = useMemo(() => {
+    const serviceMap: Record<string, string> = {};
+    vehicles.forEach(v => {
+      serviceMap[v.id] = getLastServiceDate(v.id, bookingsQuery.data ?? [], v.lastServiceDate);
+    });
+    return serviceMap;
+  }, [vehicles, bookingsQuery.data]);
   const [isSaving, setIsSaving] = useState(false);
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<VehicleResponse | null>(null);
@@ -66,33 +77,17 @@ export default function VehiclesScreen() {
     }
   }, [add]);
 
-  const fetchVehicles = useCallback(async () => {
-    if (!authUser?.userId) return;
-    try {
-      setIsLoading(true);
-      const [vehicleData, bookingData] = await Promise.all([
-        vehicleService.getVehiclesByUser(authUser.userId),
-        bookingService.getBookingsByCustomer(authUser.userId)
-      ]);
-      setVehicles(vehicleData);
-
-      const serviceMap: Record<string, string> = {};
-      vehicleData.forEach(v => {
-        serviceMap[v.id] = getLastServiceDate(v.id, bookingData, v.lastServiceDate);
-      });
-      setVehicleLastServiceMap(serviceMap);
-    } catch (e) {
-      logger.error('Failed to fetch vehicles', e);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [authUser?.userId]);
-
+  // Refresh when the tab gains focus (no-op if the cached data is still fresh).
+  const { refetch: refetchVehicles } = vehiclesQuery;
   useFocusEffect(
     useCallback(() => {
-      fetchVehicles();
-    }, [fetchVehicles])
+      refetchVehicles();
+    }, [refetchVehicles])
   );
+
+  useEffect(() => {
+    if (vehiclesQuery.error) logger.error('Failed to fetch vehicles', vehiclesQuery.error);
+  }, [vehiclesQuery.error]);
 
 
   // Form State
@@ -246,16 +241,19 @@ export default function VehiclesScreen() {
       }
 
       if (editingVehicle) {
-        await vehicleService.updateVehicle(editingVehicle.id, {
-          brand: finalBrand,
-          model,
-          vehicleType: finalVType,
-          plateNumber: plate,
-          ...(finalImageUrl ? { imageUrl: finalImageUrl } : {})
+        await updateVehicleMutation.mutateAsync({
+          vehicleId: editingVehicle.id,
+          data: {
+            brand: finalBrand,
+            model,
+            vehicleType: finalVType,
+            plateNumber: plate,
+            ...(finalImageUrl ? { imageUrl: finalImageUrl } : {})
+          },
         });
         Alert.alert('Success', 'Vehicle updated!');
       } else {
-        await vehicleService.createVehicle({
+        await createVehicleMutation.mutateAsync({
           customerId: authUser.userId,
           brand: finalBrand,
           model,
@@ -266,7 +264,6 @@ export default function VehiclesScreen() {
         Alert.alert('Success', 'Vehicle added!');
       }
       setIsModalVisible(false);
-      await fetchVehicles();
 
       if (backOnSave === 'true') {
         router.back();
@@ -305,8 +302,7 @@ export default function VehiclesScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await vehicleService.deleteVehicle(id);
-              fetchVehicles();
+              await deleteVehicleMutation.mutateAsync(id);
             } catch (e: any) {
               Alert.alert('Error', e.message || 'Failed to delete vehicle');
             }

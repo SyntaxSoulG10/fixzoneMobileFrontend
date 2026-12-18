@@ -3,12 +3,10 @@ import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, Dimensions
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../constants/colors';
-import { vehicleService, VehicleResponse } from '../../services/vehicleService';
-import { bookingService, BookingResponseDTO } from '../../services/bookingService';
-import { useAuth } from '../../context/auth_context';
+import { useUserVehicles } from '../../hooks/useVehicleQueries';
+import { useCustomerBookings } from '../../hooks/useBookingQueries';
 import { getDaysSinceService, getLastServiceDate } from '../../utils/date_utils';
 import { getVehicleIcon } from '../../utils/vehicle_utils';
-import { logger } from '../../utils/logger';
 
 const { width } = Dimensions.get('window');
 
@@ -16,38 +14,19 @@ const { width } = Dimensions.get('window');
 export default function VehicleDetailsScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
-  const { user: authUser } = useAuth();
 
   const handleBack = () => {
     router.replace('/(tabs)/vehicles');
   };
 
-  const [vehicle, setVehicle] = React.useState<VehicleResponse | null>(null);
-  const [vehicleHistory, setVehicleHistory] = React.useState<BookingResponseDTO[]>([]);
-  const [isLoading, setIsLoading] = React.useState(true);
-
-  React.useEffect(() => {
-    const fetchData = async () => {
-      if (!authUser?.userId || !id) return;
-      try {
-        setIsLoading(true);
-        // Fetch vehicle
-        const vehicles = await vehicleService.getVehiclesByUser(authUser.userId);
-        const found = vehicles.find(v => v.id === id);
-        if (found) setVehicle(found);
-
-        // Fetch bookings
-        const bookings = await bookingService.getBookingsByCustomer(authUser.userId);
-        const vehicleBookings = bookings.filter(b => b.vehicleId === id && b.status !== 'PENDING_PAYMENT');
-        setVehicleHistory(vehicleBookings);
-      } catch (e) {
-        logger.error('Error fetching vehicle details', e);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchData();
-  }, [id, authUser?.userId]);
+  const vehiclesQuery = useUserVehicles();
+  const bookingsQuery = useCustomerBookings();
+  const vehicle = vehiclesQuery.data?.find(v => v.id === id) ?? null;
+  const vehicleHistory = React.useMemo(
+    () => (bookingsQuery.data ?? []).filter(b => b.vehicleId === id && b.status !== 'PENDING_PAYMENT'),
+    [bookingsQuery.data, id]
+  );
+  const isLoading = vehiclesQuery.isLoading || bookingsQuery.isLoading;
 
   const lastServiceDate = React.useMemo(() => {
     if (!id) return vehicle?.lastServiceDate || '';

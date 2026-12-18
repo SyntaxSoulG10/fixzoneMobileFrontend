@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import AppInput from '../ui/AppInput';
 import AppButton from '../ui/AppButton';
 import AppDropdown from '../ui/AppDropdown';
-import { vehicleService } from '../../services/vehicleService';
+import { useCreateVehicle } from '../../hooks/useVehicleQueries';
 import { useAuth } from '../../context/auth_context';
 import { imageKitService } from '../../services/imageKitService';
 import { formatLicenseNumber, validateLicenseNumber, formatVehicleModel, validateVehicleModel } from '../../utils/vehicle_utils';
@@ -22,6 +22,7 @@ const fuelTypes = ['Petrol', 'Diesel', 'Hybrid', 'EV'];
 
 export default function AddVehicleModal({ visible, onClose, onSuccess }: AddVehicleModalProps) {
   const { user } = useAuth();
+  const { mutateAsync: createVehicle } = useCreateVehicle();
   const [isSaving, setIsSaving] = useState(false);
 
   // Form State
@@ -85,7 +86,7 @@ export default function AddVehicleModal({ visible, onClose, onSuccess }: AddVehi
         imageUrl = vehicleImage;
       }
 
-      await vehicleService.createVehicle({
+      await createVehicle({
         customerId: user.userId,
         brand: finalBrand,
         model,

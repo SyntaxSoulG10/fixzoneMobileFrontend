@@ -9,10 +9,9 @@ import PromoBanner from '../../components/home/PromoBanner';
 import VehicleCard from '../../components/home/VehicleCard';
 import ServiceCenterCard from '../../components/home/ServiceCenterCard';
 import FilterBottomSheet, { FilterState } from '../../components/home/FilterBottomSheet';
-import { useBookings } from '../../hooks/useBookingQueries';
+import { useBookings, useCustomerBookings } from '../../hooks/useBookingQueries';
+import { useUserVehicles } from '../../hooks/useVehicleQueries';
 import { useAuth } from '../../context/auth_context';
-import { vehicleService, VehicleResponse } from '../../services/vehicleService';
-import { bookingService } from '../../services/bookingService';
 import { serviceCenterService, ServiceCenterDTO } from '../../services/serviceCenterService';
 import { getLastServiceDate } from '../../utils/date_utils';
 import * as Location from 'expo-location';
@@ -23,9 +22,17 @@ import { logger } from '../../utils/logger';
 export default function HomeScreen() {
   const { user: authUser } = useAuth();
   const { pendingBookings } = useBookings();
-  const [vehicles, setVehicles] = useState<VehicleResponse[]>([]);
-  const [vehicleLastServiceMap, setVehicleLastServiceMap] = useState<Record<string, string>>({});
-  const [isLoadingVehicles, setIsLoadingVehicles] = useState(true);
+  const vehiclesQuery = useUserVehicles();
+  const bookingsQuery = useCustomerBookings();
+  const vehicles = useMemo(() => vehiclesQuery.data ?? [], [vehiclesQuery.data]);
+  const isLoadingVehicles = vehiclesQuery.isLoading;
+  const vehicleLastServiceMap = useMemo(() => {
+    const serviceMap: Record<string, string> = {};
+    vehicles.forEach(vehicle => {
+      serviceMap[vehicle.id] = getLastServiceDate(vehicle.id, bookingsQuery.data ?? [], vehicle.lastServiceDate);
+    });
+    return serviceMap;
+  }, [vehicles, bookingsQuery.data]);
   const [trustedCenters, setTrustedCenters] = useState<ServiceCenterDTO[]>([]);
   const [isLoadingTrusted, setIsLoadingTrusted] = useState(true);
   const [isFilterVisible, setIsFilterVisible] = useState(false);
@@ -38,7 +45,6 @@ export default function HomeScreen() {
 
   const [userLocation, setUserLocation] = useState<Location.LocationObject | null>(null);
   const [isLocationLoading, setIsLocationLoading] = useState(false);
-  const hasFetchedVehicles = useRef(false);
   const hasFetchedTrusted = useRef(false);
   const [nearbyCenters, setNearbyCenters] = useState<ServiceCenterDTO[]>([]);
   const [isLoadingNearby, setIsLoadingNearby] = useState(false);
@@ -106,31 +112,10 @@ export default function HomeScreen() {
     }
   }, [authUser?.userId]);
 
+  const { refetch: refetchVehiclesQuery } = vehiclesQuery;
   const fetchVehicles = useCallback(async () => {
-    if (!authUser?.userId) return;
-    try {
-      if (!hasFetchedVehicles.current) {
-        setIsLoadingVehicles(true);
-      }
-      const [vehicleData, bookingData] = await Promise.all([
-        vehicleService.getVehiclesByUser(authUser.userId),
-        bookingService.getBookingsByCustomer(authUser.userId)
-      ]);
-
-      setVehicles(vehicleData);
-      hasFetchedVehicles.current = true;
-
-      const serviceMap: Record<string, string> = {};
-      vehicleData.forEach(vehicle => {
-        serviceMap[vehicle.id] = getLastServiceDate(vehicle.id, bookingData, vehicle.lastServiceDate);
-      });
-      setVehicleLastServiceMap(serviceMap);
-    } catch (e) {
-      logger.error('Failed to fetch vehicles', e);
-    } finally {
-      setIsLoadingVehicles(false);
-    }
-  }, [authUser?.userId]);
+    await refetchVehiclesQuery();
+  }, [refetchVehiclesQuery]);
 
   useFocusEffect(
     useCallback(() => {

@@ -3,9 +3,9 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions, Alert
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useBookings } from '../../hooks/useBookingQueries';
-import { vehicleService, VehicleResponse } from '../../services/vehicleService';
-import { bookingService } from '../../services/bookingService';
+import { useUserVehicles } from '../../hooks/useVehicleQueries';
 import { useAuth } from '../../context/auth_context';
+import { bookingService } from '../../services/bookingService';
 import { logger } from '../../utils/logger';
 
 const { width } = Dimensions.get('window');
@@ -49,22 +49,9 @@ export default function RescheduleScreen() {
   const { user: authUser } = useAuth();
 
   const booking = bookings.find(b => b.bookingId === bookingId);
-  const [userVehicles, setUserVehicles] = useState<VehicleResponse[]>([]);
+  const { data: userVehicles = [] } = useUserVehicles();
   const [availableSlots, setAvailableSlots] = useState<string[]>([]);
   const [isLoadingSlots, setIsLoadingSlots] = useState<boolean>(false);
-
-  React.useEffect(() => {
-    const fetchVehicles = async () => {
-      if (!authUser?.userId) return;
-      try {
-        const data = await vehicleService.getVehiclesByUser(authUser.userId);
-        setUserVehicles(data);
-      } catch (e) {
-        logger.error('Failed to fetch vehicles in reschedule', e);
-      }
-    };
-    fetchVehicles();
-  }, [authUser?.userId]);
 
   const vehicle = userVehicles.find(v => v.id === booking?.vehicleId);
 

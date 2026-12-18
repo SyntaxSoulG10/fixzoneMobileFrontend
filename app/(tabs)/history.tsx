@@ -4,13 +4,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useBookings, useBookingDetail, useBookingStatusHistory } from '../../hooks/useBookingQueries';
 import { BookingResponseDTO, BookingStatusHistoryDTO } from '../../services/bookingService';
-import { vehicleService, VehicleResponse } from '../../services/vehicleService';
-import { useAuth } from '../../context/auth_context';
+import { useUserVehicles } from '../../hooks/useVehicleQueries';
 
 import { checkNotificationsNow } from '../../components/NotificationPoller';
 import { downloadInvoicePDF } from '../../services/pdfService';
 import { formatTimeFromBackend, formatDisplayDateTime } from '../../utils/date_utils';
-import { logger } from '../../utils/logger';
 
 const SUMMARY_POLL_INTERVAL_MS = 10_000;
 
@@ -29,9 +27,7 @@ type FilterStatus = 'All' | 'Upcoming' | 'In Progress' | 'Completed' | 'Cancelle
 export default function HistoryScreen() {
   const router = useRouter();
   const { bookings, cancelBooking, isLoading, refreshBookings } = useBookings();
-  const { user: authUser } = useAuth();
   const [activeFilter, setActiveFilter] = useState<FilterStatus>('All');
-  const [userVehicles, setUserVehicles] = useState<VehicleResponse[]>([]);
   const [selectedBookingId, setSelectedBookingId] = useState<string | undefined>(undefined);
   const [isSummaryVisible, setIsSummaryVisible] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -48,18 +44,7 @@ export default function HistoryScreen() {
     setIsRefreshing(false);
   };
 
-  React.useEffect(() => {
-    const fetchVehicles = async () => {
-      if (!authUser?.userId) return;
-      try {
-        const data = await vehicleService.getVehiclesByUser(authUser.userId);
-        setUserVehicles(data);
-      } catch (e) {
-        logger.error('Failed to fetch vehicles in history', e);
-      }
-    };
-    fetchVehicles();
-  }, [authUser?.userId]);
+  const { data: userVehicles = [] } = useUserVehicles();
 
   // Keep the open summary modal updated (status & history timeline polling).
   // Polls only while the modal is open; React Query pauses it in the background.
