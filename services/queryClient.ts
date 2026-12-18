@@ -1,5 +1,6 @@
 import { AppState, AppStateStatus, Platform } from 'react-native';
-import { QueryClient, focusManager } from '@tanstack/react-query';
+import { QueryClient, focusManager, onlineManager } from '@tanstack/react-query';
+import NetInfo from '@react-native-community/netinfo';
 import { isApiError } from './apiError';
 
 // Treat "app in foreground" as "window focused" so React Query refetches stale
@@ -13,6 +14,14 @@ if (Platform.OS !== 'web') {
     return () => sub.remove();
   });
 }
+
+// Let React Query know about connectivity: queries pause while offline and
+// refetch automatically when the connection comes back.
+onlineManager.setEventListener(setOnline =>
+  NetInfo.addEventListener(state => {
+    setOnline(state.isConnected !== false && state.isInternetReachable !== false);
+  })
+);
 
 const MAX_RETRIES = 2;
 
