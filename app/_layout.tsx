@@ -17,6 +17,9 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '../services/queryClient';
 import { ThemeProvider, useTheme } from '../context/theme_context';
 
+// Catches render errors anywhere below the root layout
+export { default as ErrorBoundary } from '../components/ui/AppErrorBoundary';
+
 function ThemedStatusBar() {
   const { isDark } = useTheme();
   return <StatusBar style={isDark ? 'light' : 'dark'} />;
