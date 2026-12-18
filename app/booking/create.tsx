@@ -13,7 +13,7 @@ import { useAuth } from '../../context/auth_context';
 import { useCreateBooking, useAvailableSlots } from '../../hooks/useBookingQueries';
 import { getVehicleIcon, checkVehiclePackageCompatibility } from '../../utils/vehicle_utils';
 import { formatTimeToBackend } from '../../utils/date_utils';
-import AddVehicleModal from '../../components/booking/AddVehicleModal';
+import VehicleFormModal from '../../components/vehicles/VehicleFormModal';
 import { logger } from '../../utils/logger';
 
 const { width } = Dimensions.get('window');
@@ -439,13 +439,10 @@ export default function SelectScheduleScreen() {
         </TouchableOpacity>
       </View>
 
-      <AddVehicleModal
+      <VehicleFormModal
         visible={isAddVehicleVisible}
         onClose={() => setIsAddVehicleVisible(false)}
-        onSuccess={() => {
-          setIsAddVehicleVisible(false);
-          loadData();
-        }}
+        onSaved={loadData}
       />
     </SafeAreaView>
   );
