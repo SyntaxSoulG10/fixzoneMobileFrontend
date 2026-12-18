@@ -19,6 +19,8 @@ import { getDaysSinceService, getLastServiceDate, formatDisplayDate } from '../.
 import { getVehicleIcon, formatLicenseNumber, validateLicenseNumber, formatVehicleModel, validateVehicleModel } from '../../utils/vehicle_utils';
 import { ALL_VEHICLE_TYPE_NAMES, getBrandsForVehicleType } from '../../constants/vehicle_data';
 import { logger } from '../../utils/logger';
+import { SkeletonList } from '../../components/ui/Skeleton';
+import ErrorState from '../../components/ui/ErrorState';
 
 const { width } = Dimensions.get('window');
 
@@ -340,7 +342,11 @@ export default function VehiclesScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#E84E0F']} tintColor="#E84E0F" />
         }
       >
-        {!isLoading && vehicles.length === 0 ? (
+        {isLoading && vehicles.length === 0 ? (
+          <SkeletonList count={3} />
+        ) : vehiclesQuery.error && vehicles.length === 0 ? (
+          <ErrorState message="We couldn’t load your vehicles." onRetry={() => vehiclesQuery.refetch()} />
+        ) : vehicles.length === 0 ? (
           <View style={{ alignItems: 'center', width: '100%', paddingVertical: 16 }}>
             <TouchableOpacity
               onPress={() => openModal()}
