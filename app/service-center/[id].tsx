@@ -168,7 +168,7 @@ export default function ServiceCenterDetails() {
       <StatusBar style="dark" />
       {/* Custom Top Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={handleBack} style={styles.headerIcon}>
+        <TouchableOpacity onPress={handleBack} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="chevron-back" size={28} color="#1F2937" />
         </TouchableOpacity>
         <View style={styles.headerTitleContainer}>

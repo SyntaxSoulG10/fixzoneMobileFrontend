@@ -115,6 +115,8 @@ export default function VehiclesScreen() {
         <TouchableOpacity
           style={styles.headerSide}
           onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
         >
           <Ionicons name="chevron-back" size={28} color="#000" />
         </TouchableOpacity>
@@ -207,10 +209,10 @@ export default function VehiclesScreen() {
                 </TouchableOpacity>
 
                 <View style={styles.actionGroup}>
-                  <TouchableOpacity style={styles.iconBtn} onPress={() => openModal(vehicle)}>
+                  <TouchableOpacity style={styles.iconBtn} onPress={() => openModal(vehicle)} accessibilityRole="button" accessibilityLabel="Edit vehicle">
                     <Ionicons name="create-outline" size={20} color="#6B7280" />
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.iconBtn} onPress={() => handleDelete(vehicle.id)}>
+                  <TouchableOpacity style={styles.iconBtn} onPress={() => handleDelete(vehicle.id)} accessibilityRole="button" accessibilityLabel="Delete vehicle">
                     <Ionicons name="trash-outline" size={20} color="#EF4444" />
                   </TouchableOpacity>
                 </View>
@@ -220,7 +222,7 @@ export default function VehiclesScreen() {
       </ScrollView>
 
       {/* FAB */}
-      <TouchableOpacity style={styles.fab} onPress={() => openModal()}>
+      <TouchableOpacity style={styles.fab} onPress={() => openModal()} accessibilityRole="button" accessibilityLabel="Add vehicle">
         <Ionicons name="add" size={36} color="#fff" />
       </TouchableOpacity>
 

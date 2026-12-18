@@ -25,7 +25,7 @@ export default function HomeHeader() {
   return (
     <View style={styles.headerContainer}>
       <View style={styles.leftSection}>
-        <TouchableOpacity style={styles.menuButton} onPress={() => navigation.openDrawer()}>
+        <TouchableOpacity style={styles.menuButton} onPress={() => navigation.openDrawer()} accessibilityRole="button" accessibilityLabel="Open menu">
           <Ionicons name="menu" size={28} color={COLORS.primary} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginRight: 16 }}>
@@ -35,7 +35,12 @@ export default function HomeHeader() {
       </View>
 
       <View style={styles.rightSection}>
-        <TouchableOpacity style={styles.profileButton} onPress={() => router.push('/profile')}>
+        <TouchableOpacity
+          style={styles.profileButton}
+          onPress={() => router.push('/profile')}
+          accessibilityRole="button"
+          accessibilityLabel="Profile"
+        >
           <View style={styles.avatarBorder}>
             {authUser?.profilePictureUrl ? (
               <Image
@@ -49,7 +54,12 @@ export default function HomeHeader() {
             )}
           </View>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.notificationBtn} onPress={() => router.push('/notifications')}>
+        <TouchableOpacity
+          style={styles.notificationBtn}
+          onPress={() => router.push('/notifications')}
+          accessibilityRole="button"
+          accessibilityLabel={hasUnread ? 'Notifications, unread' : 'Notifications'}
+        >
           <Ionicons name="notifications-outline" size={28} color="#000" />
           {hasUnread && <View style={styles.unreadDot} />}
         </TouchableOpacity>

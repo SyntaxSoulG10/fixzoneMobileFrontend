@@ -68,7 +68,7 @@ export default function BookingSummaryModal({
         <View style={styles.summaryModal}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalHeaderTitle}>Booking Summary</Text>
-            <TouchableOpacity onPress={onClose}>
+            <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
               <Ionicons name="close" size={24} color="#000" />
             </TouchableOpacity>
           </View>

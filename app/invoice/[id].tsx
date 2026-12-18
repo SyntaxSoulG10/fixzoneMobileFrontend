@@ -39,7 +39,7 @@ export default function InvoiceScreen() {
     return (
       <View style={styles.container}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.closeButton}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Close">
             <Ionicons name="close" size={28} color="#000" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Invoice</Text>
@@ -69,6 +69,8 @@ export default function InvoiceScreen() {
         <TouchableOpacity 
           style={styles.closeButton} 
           onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
         >
           <Ionicons name="close" size={28} color="#000" />
         </TouchableOpacity>

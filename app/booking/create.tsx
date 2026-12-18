@@ -300,7 +300,7 @@ export default function SelectScheduleScreen() {
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={handleBack} style={styles.headerIcon}>
+        <TouchableOpacity onPress={handleBack} style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="chevron-back" size={28} color="#1F2937" />
         </TouchableOpacity>
         <View style={styles.headerTitleContainer}>
@@ -361,9 +361,9 @@ export default function SelectScheduleScreen() {
         {/* Calendar */}
         <View style={styles.section}>
           <View style={styles.calendarHeader}>
-            <TouchableOpacity><Ionicons name="chevron-back" size={20} color="#F97316" /></TouchableOpacity>
+            <View accessible={false} importantForAccessibility="no-hide-descendants"><Ionicons name="chevron-back" size={20} color="#F97316" /></View>
             <Text style={styles.monthYear}>{currentMonthYear}</Text>
-            <TouchableOpacity><Ionicons name="chevron-forward" size={20} color="#F97316" /></TouchableOpacity>
+            <View accessible={false} importantForAccessibility="no-hide-descendants"><Ionicons name="chevron-forward" size={20} color="#F97316" /></View>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dateList}>
             {dates.map(renderDateItem)}

@@ -15,6 +15,8 @@ interface AppInputProps extends TextInputProps {
   leftIcon?: keyof typeof Ionicons.glyphMap;
   rightIcon?: keyof typeof Ionicons.glyphMap;
   onRightIconPress?: () => void;
+  /** Screen-reader label for the right icon button. */
+  rightIconLabel?: string;
   error?: string;
   isPassword?: boolean;
 }
@@ -26,6 +28,7 @@ const AppInput: React.FC<AppInputProps> = ({
   rightIcon,
   onRightIconPress,
   error,
+  rightIconLabel,
   isPassword = false,
   style,
   ...rest
@@ -88,6 +91,10 @@ const AppInput: React.FC<AppInputProps> = ({
             onPress={onRightIconPress}
             style={styles.iconBtn}
             disabled={!onRightIconPress}
+            accessibilityRole="button"
+            accessibilityLabel={rightIconLabel}
+            accessibilityElementsHidden={!onRightIconPress}
+            importantForAccessibility={onRightIconPress ? 'auto' : 'no-hide-descendants'}
           >
             <Ionicons name={rightIcon} size={20} color={colors.primary} />
           </TouchableOpacity>

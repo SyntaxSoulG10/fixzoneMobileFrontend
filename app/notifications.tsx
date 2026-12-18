@@ -213,12 +213,12 @@ export default function NotificationsScreen() {
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.backButton} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="chevron-back" size={24} color="#1E293B" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Notifications</Text>
         {activeTab === 'inbox' ? (
-          <TouchableOpacity style={styles.markReadButton} onPress={markAllAsRead}>
+          <TouchableOpacity style={styles.markReadButton} onPress={markAllAsRead} accessibilityRole="button" accessibilityLabel="Mark all as read">
             <Ionicons name="checkmark-done" size={24} color="#E84E0F" />
           </TouchableOpacity>
         ) : (

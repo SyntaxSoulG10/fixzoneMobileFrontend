@@ -179,7 +179,7 @@ export default function ChangePasswordScreen() {
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity style={styles.headerSide} onPress={() => router.back()}>
+          <TouchableOpacity style={styles.headerSide} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back">
             <Ionicons name="chevron-back" size={28} color="#000" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Change Password</Text>
@@ -208,7 +208,7 @@ export default function ChangePasswordScreen() {
                 onChangeText={setCurrentPassword}
                 autoCapitalize="none"
               />
-              <TouchableOpacity onPress={() => setShowCurrentPassword(!showCurrentPassword)} style={{ padding: 4 }}>
+              <TouchableOpacity onPress={() => setShowCurrentPassword(!showCurrentPassword)} style={{ padding: 4 }} accessibilityRole="button" accessibilityLabel={showCurrentPassword ? 'Hide password' : 'Show password'}>
                 <Ionicons
                   name={showCurrentPassword ? "eye-outline" : "eye-off-outline"}
                   size={22}
@@ -238,7 +238,7 @@ export default function ChangePasswordScreen() {
                 onChangeText={setNewPassword}
                 autoCapitalize="none"
               />
-              <TouchableOpacity onPress={() => setShowNewPassword(!showNewPassword)} style={{ padding: 4 }}>
+              <TouchableOpacity onPress={() => setShowNewPassword(!showNewPassword)} style={{ padding: 4 }} accessibilityRole="button" accessibilityLabel={showNewPassword ? 'Hide password' : 'Show password'}>
                 <Ionicons
                   name={showNewPassword ? "eye-outline" : "eye-off-outline"}
                   size={22}
@@ -278,7 +278,7 @@ export default function ChangePasswordScreen() {
                 onChangeText={setConfirmPassword}
                 autoCapitalize="none"
               />
-              <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)} style={{ padding: 4 }}>
+              <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)} style={{ padding: 4 }} accessibilityRole="button" accessibilityLabel={showConfirmPassword ? 'Hide password' : 'Show password'}>
                 <Ionicons
                   name={showConfirmPassword ? "eye-outline" : "eye-off-outline"}
                   size={22}

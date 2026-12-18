@@ -53,7 +53,7 @@ export default function PackageSortModal({ visible, value, onApply, onClose }: P
                 <Ionicons name="funnel-outline" size={20} color="#E84E0F" style={{ marginRight: 8 }} />
                 <Text style={styles.modalTitle}>Sort & Filter Options</Text>
               </View>
-              <TouchableOpacity onPress={onClose}>
+              <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
                 <Ionicons name="close" size={24} color="#111827" />
               </TouchableOpacity>
             </View>

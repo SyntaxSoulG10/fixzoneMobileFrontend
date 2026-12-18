@@ -101,7 +101,7 @@ export default function FilterBottomSheet({
               <View style={styles.handle} />
               <View style={styles.headerRow}>
                 <Text style={styles.title}>Filter</Text>
-                <TouchableOpacity onPress={onClose}>
+                <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
                   <Ionicons name="close" size={24} color={COLORS.text} />
                 </TouchableOpacity>
               </View>
