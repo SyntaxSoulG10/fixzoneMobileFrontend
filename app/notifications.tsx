@@ -13,7 +13,17 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import Toast from 'react-native-toast-message';
-import { notificationService, NotificationDTO } from '../services/notificationService';
+import { NotificationDTO } from '../services/notificationService';
+import {
+  parseNotificationDate,
+  useInboxNotifications,
+  useArchivedNotifications,
+  useMarkAllNotificationsRead,
+  useMarkNotificationRead,
+  useArchiveNotification,
+  useRestoreNotification,
+  useDeleteNotification,
+} from '../hooks/useNotificationQueries';
 import { logger } from '../utils/logger';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -155,58 +165,36 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
 export default function NotificationsScreen() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<'inbox' | 'archived'>('inbox');
-  const [inboxNotifs, setInboxNotifs] = useState<NotificationDTO[]>([]);
-  const [archivedNotifs, setArchivedNotifs] = useState<NotificationDTO[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
 
+  const inboxQuery = useInboxNotifications();
+  const archivedQuery = useArchivedNotifications();
+  const inboxNotifs = inboxQuery.data ?? [];
+  const archivedNotifs = archivedQuery.data ?? [];
+  const isLoading = activeTab === 'inbox' ? inboxQuery.isLoading : archivedQuery.isLoading;
+
+  const markAllAsReadMutation = useMarkAllNotificationsRead();
+  const markAsReadMutation = useMarkNotificationRead();
+  const archiveMutation = useArchiveNotification();
+  const restoreMutation = useRestoreNotification();
+  const deleteMutation = useDeleteNotification();
+
+  const { refetch: refetchInbox } = inboxQuery;
+  const { refetch: refetchArchived } = archivedQuery;
   useFocusEffect(
     React.useCallback(() => {
       setExpandedIds([]);
-      fetchNotifications();
-    }, [activeTab])
+      refetchInbox();
+      refetchArchived();
+    }, [refetchInbox, refetchArchived])
   );
 
-  const parseDate = (dateStr: string) => {
-    if (!dateStr) return 0;
-    let isoStr = dateStr.replace(' ', 'T');
-    if (!isoStr.endsWith('Z') && !isoStr.includes('+')) {
-      isoStr += 'Z';
-    }
-    const time = new Date(isoStr).getTime();
-    if (!isNaN(time)) return time;
-    const fallback = new Date(dateStr).getTime();
-    return isNaN(fallback) ? 0 : fallback;
-  };
+  // Collapse expanded cards when switching tabs.
+  React.useEffect(() => {
+    setExpandedIds([]);
+  }, [activeTab]);
 
-  const fetchNotifications = async () => {
-    try {
-      setIsLoading(true);
-      const [inboxData, archivedData] = await Promise.all([
-        notificationService.getNotifications(),
-        notificationService.getArchivedNotifications()
-      ]);
-      
-      const uniqueInboxMap = new Map<string, NotificationDTO>();
-      (inboxData || []).forEach(item => {
-        if (item && item.id) uniqueInboxMap.set(item.id, item);
-      });
-      const sortedInbox = Array.from(uniqueInboxMap.values()).sort((a, b) => parseDate(b.createdAt) - parseDate(a.createdAt));
-
-      const uniqueArchivedMap = new Map<string, NotificationDTO>();
-      (archivedData || []).forEach(item => {
-        if (item && item.id) uniqueArchivedMap.set(item.id, item);
-      });
-      const sortedArchived = Array.from(uniqueArchivedMap.values()).sort((a, b) => parseDate(b.createdAt) - parseDate(a.createdAt));
-
-      setInboxNotifs(sortedInbox);
-      setArchivedNotifs(sortedArchived);
-    } catch (e) {
-      logger.error('Failed to fetch notifications', e);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const parseDate = parseNotificationDate;
 
   const getIcon = (notif: NotificationDTO) => {
     const title = (notif.title || '').toLowerCase();
@@ -230,24 +218,27 @@ export default function NotificationsScreen() {
     return { name: 'notifications', color: '#6366F1', bg: '#EEF2FF' };
   };
 
-  const markAllAsRead = async () => {
-    try {
-      await notificationService.markAllAsRead();
-      setInboxNotifs(prev => prev.map(n => ({ ...n, isRead: true })));
-    } catch (e) {
-      logger.error('Failed to mark all as read', e);
-    }
+  const markAllAsRead = () => {
+    markAllAsReadMutation.mutate(undefined, {
+      onError: e => logger.error('Failed to mark all as read', e),
+    });
   };
 
-  const markAsRead = async (id: string) => {
+  const markAsRead = (id: string) => {
     const notif = inboxNotifs.find(n => n.id === id);
     if (!notif || notif.isRead) return;
-    try {
-      await notificationService.markAsRead(id);
-      setInboxNotifs(prev => prev.map(n => (n.id === id ? { ...n, isRead: true } : n)));
-    } catch (e) {
-      logger.error('Failed to mark as read', e);
-    }
+    markAsReadMutation.mutate(id, {
+      onError: e => logger.error('Failed to mark as read', e),
+    });
+  };
+
+  const showSyncError = () => {
+    Toast.show({
+      type: 'error',
+      text1: 'Something went wrong',
+      text2: 'Could not update the notification. Please try again.',
+      position: 'bottom',
+    });
   };
 
   const toggleExpand = (id: string) => {
@@ -259,14 +250,18 @@ export default function NotificationsScreen() {
     }
   };
 
-  const handleArchive = async (id: string) => {
+  const handleArchive = (id: string) => {
     const target = inboxNotifs.find(n => n.id === id);
     if (!target) return;
 
-    // Optimistic UI updates (prevent duplicates)
-    setInboxNotifs(prev => prev.filter(n => n.id !== id));
-    setArchivedNotifs(prev => [{ ...target, isArchived: true }, ...prev.filter(n => n.id !== id)]);
-    
+    // Optimistic update; rolled back if the request fails
+    archiveMutation.mutate(id, {
+      onError: e => {
+        logger.error('Failed to sync archive with backend:', e);
+        showSyncError();
+      },
+    });
+
     Toast.show({
       type: 'success',
       text1: 'Archived',
@@ -274,20 +269,19 @@ export default function NotificationsScreen() {
       position: 'bottom',
       visibilityTime: 2000,
     });
-    try {
-      await notificationService.archiveNotification(id);
-    } catch (e) {
-      logger.error('Failed to sync archive with backend:', e);
-    }
   };
 
-  const handleRestore = async (id: string) => {
+  const handleRestore = (id: string) => {
     const target = archivedNotifs.find(n => n.id === id);
     if (!target) return;
 
-    // Optimistic UI updates (prevent duplicates)
-    setArchivedNotifs(prev => prev.filter(n => n.id !== id));
-    setInboxNotifs(prev => [{ ...target, isArchived: false }, ...prev.filter(n => n.id !== id)]);
+    // Optimistic update; rolled back if the request fails
+    restoreMutation.mutate(id, {
+      onError: e => {
+        logger.error('Failed to sync restore with backend:', e);
+        showSyncError();
+      },
+    });
 
     Toast.show({
       type: 'info',
@@ -296,20 +290,16 @@ export default function NotificationsScreen() {
       position: 'bottom',
       visibilityTime: 2000,
     });
-    try {
-      await notificationService.unarchiveNotification(id);
-    } catch (e) {
-      logger.error('Failed to sync restore with backend:', e);
-    }
   };
 
-  const handleDelete = async (id: string) => {
-    // Optimistic UI update
-    if (activeTab === 'inbox') {
-      setInboxNotifs(prev => prev.filter(n => n.id !== id));
-    } else {
-      setArchivedNotifs(prev => prev.filter(n => n.id !== id));
-    }
+  const handleDelete = (id: string) => {
+    // Optimistic update; rolled back if the request fails
+    deleteMutation.mutate(id, {
+      onError: e => {
+        logger.error('Failed to sync notification deletion with backend:', e);
+        showSyncError();
+      },
+    });
 
     Toast.show({
       type: 'info',
@@ -318,11 +308,6 @@ export default function NotificationsScreen() {
       position: 'bottom',
       visibilityTime: 2000,
     });
-    try {
-      await notificationService.deleteNotification(id);
-    } catch (e) {
-      logger.error('Failed to sync notification deletion with backend:', e);
-    }
   };
 
   const currentList = activeTab === 'inbox' ? inboxNotifs : archivedNotifs;

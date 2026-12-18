@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../constants/colors';
@@ -6,32 +6,16 @@ import { COLORS } from '../../constants/colors';
 import { useNavigation } from '@react-navigation/native';
 import { DrawerNavigationProp } from '@react-navigation/drawer';
 
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useAuth } from '../../context/auth_context';
-import { notificationService } from '../../services/notificationService';
-import { logger } from '../../utils/logger';
+import { useHasUnreadNotifications } from '../../hooks/useNotificationQueries';
 
 export default function HomeHeader() {
   const navigation = useNavigation<DrawerNavigationProp<any>>();
   const router = useRouter();
   const { user: authUser } = useAuth();
-  const [hasUnread, setHasUnread] = useState(false);
-
-  useFocusEffect(
-    useCallback(() => {
-      const fetchUnreadStatus = async () => {
-        if (!authUser?.userId) return;
-        try {
-          const notifications = await notificationService.getNotifications();
-          const unread = notifications.some(n => !n.isRead);
-          setHasUnread(unread);
-        } catch (error) {
-          logger.debug('Error fetching notifications for header:', error);
-        }
-      };
-      fetchUnreadStatus();
-    }, [authUser?.userId])
-  );
+  // Shares the inbox query kept fresh by NotificationPoller.
+  const hasUnread = useHasUnreadNotifications();
 
   const fullName = authUser?.fullName || '';
   const nameParts = fullName.trim().split(/\s+/);
