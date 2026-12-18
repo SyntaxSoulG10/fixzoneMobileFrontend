@@ -60,14 +60,22 @@ const AppInput: React.FC<AppInputProps> = ({
           secureTextEntry={isPassword && !showPassword}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
+          accessibilityLabel={label}
+          accessibilityHint={error || undefined}
           {...rest}
         />
 
         {/* Password toggle icon */}
         {isPassword && (
-          <TouchableOpacity onPress={togglePassword} style={styles.iconBtn}>
+          <TouchableOpacity
+            onPress={togglePassword}
+            style={styles.iconBtn}
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+            hitSlop={8}
+          >
             <Ionicons
-              name={showPassword ? 'eye-off-outline' : 'eye-off-outline'}
+              name={showPassword ? 'eye-off-outline' : 'eye-outline'}
               size={20}
               color={colors.primary}
             />
@@ -86,7 +94,11 @@ const AppInput: React.FC<AppInputProps> = ({
         )}
       </View>
 
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      {error ? (
+        <Text style={styles.errorText} accessibilityRole="alert" accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
     </View>
   );
 };

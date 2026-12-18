@@ -63,6 +63,10 @@ const AppDropdown: React.FC<AppDropdownProps> = ({
         ]}
         onPress={handlePress}
         activeOpacity={disabled ? 0.9 : 0.8}
+        accessibilityRole="combobox"
+        accessibilityLabel={label || placeholder}
+        accessibilityValue={value ? { text: value } : undefined}
+        accessibilityState={{ disabled: !!disabled, expanded: modalVisible }}
       >
         <Text style={[styles.input, !value && styles.placeholderText]}>
           {value || placeholder}
@@ -87,7 +91,12 @@ const AppDropdown: React.FC<AppDropdownProps> = ({
             <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>{label || 'Select'}</Text>
-                <TouchableOpacity onPress={() => setModalVisible(false)}>
+                <TouchableOpacity
+                  onPress={() => setModalVisible(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
+                  hitSlop={8}
+                >
                   <Ionicons name="close" size={24} color={colors.text} />
                 </TouchableOpacity>
               </View>
@@ -101,6 +110,8 @@ const AppDropdown: React.FC<AppDropdownProps> = ({
                       value === item && styles.optionItemSelected,
                     ]}
                     onPress={() => handleSelect(item)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: value === item }}
                   >
                     <Text
                       style={[

@@ -26,7 +26,13 @@ const BackButton: React.FC<BackButtonProps> = ({ onPress }) => {
   };
 
   return (
-    <TouchableOpacity onPress={handlePress} style={styles.container}>
+    <TouchableOpacity
+      onPress={handlePress}
+      style={styles.container}
+      accessibilityRole="button"
+      accessibilityLabel="Go back"
+      hitSlop={8}
+    >
       <Ionicons name="chevron-back" size={28} color={colors.textMuted} />
     </TouchableOpacity>
   );

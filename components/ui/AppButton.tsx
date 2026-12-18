@@ -32,7 +32,13 @@ const AppButton: React.FC<AppButtonProps> = ({
   const styles = useThemedStyles(makeStyles);
   if (variant === 'text') {
     return (
-      <TouchableOpacity onPress={onPress} disabled={disabled || loading}>
+      <TouchableOpacity
+        onPress={onPress}
+        disabled={disabled || loading}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
+      >
         <Text style={styles.textBtn}>{label}</Text>
       </TouchableOpacity>
     );
@@ -48,6 +54,9 @@ const AppButton: React.FC<AppButtonProps> = ({
       onPress={onPress}
       disabled={disabled || loading}
       activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
     >
       {loading ? (
         <ActivityIndicator color={colors.onPrimary} size="small" />

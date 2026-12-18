@@ -49,6 +49,8 @@ const SegmentedToggle: React.FC<SegmentedToggleProps> = ({ active, onChange }) =
         style={styles.segment}
         onPress={() => onChange('login')}
         activeOpacity={0.8}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: active === 'login' }}
       >
         <Text style={[styles.segmentText, active === 'login' && styles.segmentTextActive]}>
           Login
@@ -59,6 +61,8 @@ const SegmentedToggle: React.FC<SegmentedToggleProps> = ({ active, onChange }) =
         style={styles.segment}
         onPress={() => onChange('signup')}
         activeOpacity={0.8}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: active === 'signup' }}
       >
         <Text style={[styles.segmentText, active === 'signup' && styles.segmentTextActive]}>
           Sign up
