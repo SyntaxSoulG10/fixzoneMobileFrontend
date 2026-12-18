@@ -3,6 +3,7 @@ import { View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { makeThemedStyles, useTheme, useThemedStyles } from '../../context/theme_context';
+import { getPasswordChecks, getPasswordScore } from '../../utils/validation';
 interface PasswordStrengthIndicatorProps {
   password: string;
   showMinLengthHint?: boolean;
@@ -15,13 +16,14 @@ export default function PasswordStrengthIndicator({
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const hasPassword = password.length > 0;
-  const hasMinLength = password.length >= 8;
-  const hasUpper = /[A-Z]/.test(password);
-  const hasLower = /[a-z]/.test(password);
-  const hasNumber = /[0-9]/.test(password);
-  const hasSpecial = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password);
-
-  const score = [hasMinLength, hasUpper, hasLower, hasNumber, hasSpecial].filter(Boolean).length;
+  const {
+    minLength: hasMinLength,
+    upper: hasUpper,
+    lower: hasLower,
+    number: hasNumber,
+    special: hasSpecial,
+  } = getPasswordChecks(password);
+  const score = getPasswordScore(password);
 
   let activeBars = 0;
   let label = '';
