@@ -1,22 +1,24 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '../../context/theme_context';
 export default function TabLayout() {
+  const { colors } = useTheme();
   return (
     <Tabs
         screenOptions={{
-        tabBarActiveTintColor: '#000000', // Black as per the UI image
-        tabBarInactiveTintColor: '#6B7280',
+        tabBarActiveTintColor: colors.tabBarActive,
+        tabBarInactiveTintColor: colors.tabBarInactive,
         headerShown: false,
         tabBarStyle: {
           height: 70,
           paddingBottom: 12,
           paddingTop: 8,
-          backgroundColor: '#FFFFFF',
+          backgroundColor: colors.card,
           borderTopWidth: 1,
-          borderTopColor: '#F3F4F6',
+          borderTopColor: colors.divider,
           elevation: 10,
-          shadowColor: '#000',
+          shadowColor: colors.shadow,
           shadowOffset: { width: 0, height: -2 },
           shadowOpacity: 0.1,
           shadowRadius: 4,

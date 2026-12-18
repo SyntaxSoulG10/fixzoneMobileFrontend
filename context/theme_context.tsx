@@ -78,10 +78,19 @@ export function useTheme() {
 }
 
 /**
+ * Declares a theme-dependent style factory (typed like StyleSheet.create).
+ * Define it at module level so its identity is stable:
+ *
+ *   const makeStyles = makeThemedStyles(({ colors }) => ({ card: { backgroundColor: colors.card } }));
+ */
+export function makeThemedStyles<T extends StyleSheet.NamedStyles<T>>(factory: (theme: Theme) => T) {
+  return factory;
+}
+
+/**
  * Builds a StyleSheet from the active theme, rebuilt only when the theme changes.
  *
  *   const styles = useThemedStyles(makeStyles);
- *   const makeStyles = ({ colors, spacing }: Theme) => ({ card: { backgroundColor: colors.card } });
  */
 export function useThemedStyles<T extends StyleSheet.NamedStyles<T>>(factory: (theme: Theme) => T): T {
   const { theme } = useTheme();
