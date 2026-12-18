@@ -4,6 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useBookings, useBookingDetail, useBookingStatusHistory } from '../../hooks/useBookingQueries';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
+import { SkeletonList } from '../../components/ui/Skeleton';
+import EmptyState from '../../components/ui/EmptyState';
+import ErrorState from '../../components/ui/ErrorState';
 import { BookingResponseDTO, BookingStatusHistoryDTO } from '../../services/bookingService';
 import { useUserVehicles } from '../../hooks/useVehicleQueries';
 
@@ -27,7 +30,7 @@ type FilterStatus = 'All' | 'Upcoming' | 'In Progress' | 'Completed' | 'Cancelle
 
 export default function HistoryScreen() {
   const router = useRouter();
-  const { bookings, cancelBooking, isLoading, refreshBookings } = useBookings();
+  const { bookings, cancelBooking, isLoading, error: bookingsError, refreshBookings } = useBookings();
   const [activeFilter, setActiveFilter] = useState<FilterStatus>('All');
   const [selectedBookingId, setSelectedBookingId] = useState<string | undefined>(undefined);
   const [isSummaryVisible, setIsSummaryVisible] = useState(false);
@@ -456,14 +459,18 @@ export default function HistoryScreen() {
             {groupedBookings[monthYear].map(renderBookingCard)}
           </View>
         ))}
-        {isLoading && bookings.length === 0 && (
-          <ActivityIndicator size="large" color="#E84E0F" style={{ marginTop: 40 }} />
+        {isLoading && bookings.length === 0 && <SkeletonList count={4} />}
+        {!isLoading && bookingsError && bookings.length === 0 && (
+          <ErrorState message="We couldn’t load your bookings." onRetry={refreshBookings} />
         )}
-        {!isLoading && filteredBookings.length === 0 && (
-          <View style={styles.emptyContainer}>
-            <Ionicons name="time-outline" size={64} color="#E5E7EB" />
-            <Text style={styles.emptyText}>No {activeFilter.toLowerCase()} services found</Text>
-          </View>
+        {!isLoading && !bookingsError && filteredBookings.length === 0 && (
+          <EmptyState
+            icon="time-outline"
+            title={`No ${activeFilter.toLowerCase()} services`}
+            message={activeFilter === 'All' ? 'Bookings you make will show up here.' : undefined}
+            actionLabel={activeFilter === 'All' ? 'Book a service' : undefined}
+            onAction={activeFilter === 'All' ? () => router.push('/(tabs)/book') : undefined}
+          />
         )}
       </ScrollView>
 
@@ -1010,16 +1017,6 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    marginTop: 60,
-  },
-  emptyText: {
-    marginTop: 12,
-    fontSize: 16,
-    color: '#9CA3AF',
-    fontWeight: '600',
   },
   modalOverlay: {
     flex: 1,
