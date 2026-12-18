@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, TouchableWithoutFeedback, Keyboard, TextInput, Modal, RefreshControl } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, TouchableWithoutFeedback, Keyboard, TextInput, RefreshControl } from 'react-native';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import HomeHeader from '../../components/home/HomeHeader';
@@ -11,6 +11,7 @@ import NoResults from '../../components/home/NoResults';
 import { useServiceCenters } from '../../hooks/useServiceCenterQueries';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { SkeletonList } from '../../components/ui/Skeleton';
+import PackageSortModal from '../../components/packages/PackageSortModal';
 import { ServiceCenterDTO } from '../../services/serviceCenterService';
 import * as Location from 'expo-location';
 import { calculateDistance } from '../../utils/location_utils';
@@ -46,9 +47,6 @@ export default function BookScreen() {
 
   // Sort modal state
   const [isSortModalVisible, setIsSortModalVisible] = useState(false);
-  const [tempSortDistance, setTempSortDistance] = useState<boolean>(true);
-  const [tempSortPrice, setTempSortPrice] = useState<boolean>(false);
-  const [tempSortDirection, setTempSortDirection] = useState<'asc' | 'desc'>('asc');
 
   const searchBarRef = useRef<TextInput>(null);
 
@@ -360,9 +358,6 @@ export default function BookScreen() {
                     <TouchableOpacity
                       style={styles.funnelBtn}
                       onPress={() => {
-                        setTempSortDistance(sortDistance);
-                        setTempSortPrice(sortPrice);
-                        setTempSortDirection(sortDirection);
                         setIsSortModalVisible(true);
                       }}
                       activeOpacity={0.75}
@@ -481,136 +476,16 @@ export default function BookScreen() {
           availableServices={availableServices}
         />
 
-        {/* Funnel Sort & Filter Centered Popup Overlay for All Packages */}
-        <Modal
+        <PackageSortModal
           visible={isSortModalVisible}
-          transparent={true}
-          animationType="fade"
-          onRequestClose={() => setIsSortModalVisible(false)}
-        >
-          <TouchableOpacity
-            style={styles.modalOverlay}
-            activeOpacity={1}
-            onPressOut={() => setIsSortModalVisible(false)}
-          >
-            <TouchableWithoutFeedback>
-              <View style={styles.modalContent}>
-                {/* Modal Header */}
-                <View style={styles.modalHeader}>
-                  <View style={styles.modalHeaderTitleRow}>
-                    <Ionicons name="funnel-outline" size={20} color="#E84E0F" style={{ marginRight: 8 }} />
-                    <Text style={styles.modalTitle}>Sort & Filter Options</Text>
-                  </View>
-                  <TouchableOpacity onPress={() => setIsSortModalVisible(false)}>
-                    <Ionicons name="close" size={24} color="#111827" />
-                  </TouchableOpacity>
-                </View>
-
-                <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
-                  <Text style={styles.sectionHeaderLabel}>Sort By</Text>
-
-                  {/* Distance */}
-                  <TouchableOpacity
-                    style={styles.checkboxOption}
-                    onPress={() => {
-                      if (tempSortDistance && !tempSortPrice) return;
-                      setTempSortDistance(!tempSortDistance);
-                    }}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons
-                      name={tempSortDistance ? 'checkbox' : 'square-outline'}
-                      size={22}
-                      color={tempSortDistance ? '#E84E0F' : '#94A3B8'}
-                    />
-                    <Text style={[styles.checkboxLabel, tempSortDistance && styles.checkboxLabelActive]}>
-                      Distance
-                    </Text>
-                  </TouchableOpacity>
-
-                  {/* Price */}
-                  <TouchableOpacity
-                    style={styles.checkboxOption}
-                    onPress={() => {
-                      if (tempSortPrice && !tempSortDistance) return;
-                      setTempSortPrice(!tempSortPrice);
-                    }}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons
-                      name={tempSortPrice ? 'checkbox' : 'square-outline'}
-                      size={22}
-                      color={tempSortPrice ? '#E84E0F' : '#94A3B8'}
-                    />
-                    <Text style={[styles.checkboxLabel, tempSortPrice && styles.checkboxLabelActive]}>
-                      Price
-                    </Text>
-                  </TouchableOpacity>
-
-                  {/* Ascending */}
-                  <TouchableOpacity
-                    style={styles.checkboxOption}
-                    onPress={() => setTempSortDirection('asc')}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons
-                      name={tempSortDirection === 'asc' ? 'radio-button-on' : 'radio-button-off'}
-                      size={22}
-                      color={tempSortDirection === 'asc' ? '#E84E0F' : '#94A3B8'}
-                    />
-                    <Text style={[styles.checkboxLabel, tempSortDirection === 'asc' && styles.checkboxLabelActive]}>
-                      Ascending
-                    </Text>
-                  </TouchableOpacity>
-
-                  {/* Descending */}
-                  <TouchableOpacity
-                    style={styles.checkboxOption}
-                    onPress={() => setTempSortDirection('desc')}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons
-                      name={tempSortDirection === 'desc' ? 'radio-button-on' : 'radio-button-off'}
-                      size={22}
-                      color={tempSortDirection === 'desc' ? '#E84E0F' : '#94A3B8'}
-                    />
-                    <Text style={[styles.checkboxLabel, tempSortDirection === 'desc' && styles.checkboxLabelActive]}>
-                      Descending
-                    </Text>
-                  </TouchableOpacity>
-                </ScrollView>
-
-                {/* Modal Footer Actions */}
-                <View style={styles.modalFooter}>
-                  <TouchableOpacity
-                    style={styles.modalResetBtn}
-                    onPress={() => {
-                      setTempSortDistance(true);
-                      setTempSortPrice(false);
-                      setTempSortDirection('asc');
-                    }}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={styles.modalResetBtnText}>Reset</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.modalApplyBtn}
-                    onPress={() => {
-                      setSortDistance(tempSortDistance);
-                      setSortPrice(tempSortPrice);
-                      setSortDirection(tempSortDirection);
-                      setIsSortModalVisible(false);
-                    }}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={styles.modalApplyBtnText}>Apply</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </TouchableWithoutFeedback>
-          </TouchableOpacity>
-        </Modal>
+          value={{ distance: sortDistance, price: sortPrice, direction: sortDirection }}
+          onClose={() => setIsSortModalVisible(false)}
+          onApply={sort => {
+            setSortDistance(sort.distance);
+            setSortPrice(sort.price);
+            setSortDirection(sort.direction);
+          }}
+        />
       </View>
     </TouchableWithoutFeedback>
   );
@@ -705,105 +580,6 @@ const styles = StyleSheet.create({
   },
 
   // Modal Styles
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-  },
-  modalContent: {
-    width: '100%',
-    maxWidth: 340,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 24,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    elevation: 10,
-    paddingBottom: 20,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  modalHeaderTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#111827',
-  },
-  modalBody: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-  },
-  sectionHeaderLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#64748B',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 12,
-  },
-  checkboxOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  checkboxLabel: {
-    fontSize: 15,
-    fontWeight: '500',
-    color: '#334155',
-    marginLeft: 12,
-  },
-  checkboxLabelActive: {
-    color: '#E84E0F',
-    fontWeight: '700',
-  },
-  modalFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-  },
-  modalResetBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 14,
-    backgroundColor: '#F1F5F9',
-    alignItems: 'center',
-  },
-  modalResetBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#475569',
-  },
-  modalApplyBtn: {
-    flex: 2,
-    paddingVertical: 12,
-    borderRadius: 14,
-    backgroundColor: '#E84E0F',
-    alignItems: 'center',
-  },
-  modalApplyBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
 
   // Pagination Styles
   paginationContainer: {
