@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import {
   View,
   Text,
@@ -17,134 +19,60 @@ import { authService } from '../services/authService';
 import { useAuth } from '../context/auth_context';
 import Toast from 'react-native-toast-message';
 import PasswordStrengthIndicator from '../components/ui/PasswordStrengthIndicator';
+import { showError, showSuccess } from '../utils/feedback';
+import {
+  ChangePasswordForm,
+  changePasswordSchema,
+  getPasswordScore,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_RULES,
+} from '../utils/validation';
 
 export default function ChangePasswordScreen() {
   const router = useRouter();
   const { user } = useAuth();
 
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
+  const {
+    control,
+    handleSubmit,
+    formState: { isValid: isFormValid, isSubmitting: isLoading },
+  } = useForm<ChangePasswordForm>({
+    resolver: zodResolver(changePasswordSchema),
+    mode: 'onChange',
+    defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' },
+  });
+  // useWatch (not watch) so live feedback re-renders correctly under the React Compiler
+  const [currentPassword, newPassword, confirmPassword] = useWatch({
+    control,
+    name: ['currentPassword', 'newPassword', 'confirmPassword'],
+  });
 
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-
-  const [isLoading, setIsLoading] = useState(false);
   const [isForgotLoading, setIsForgotLoading] = useState(false);
 
-  // Client-side validation checks
-  const hasCurrent = currentPassword.trim().length > 0;
-  const isCurrentMinLength = currentPassword.length >= 8;
-
+  // Live feedback (the schema decides whether the form can be submitted)
+  const isCurrentMinLength = currentPassword.length >= PASSWORD_MIN_LENGTH;
   const hasNew = newPassword.length > 0;
-  const hasMinLength = newPassword.length >= 8;
-  const hasUpper = /[A-Z]/.test(newPassword);
-  const hasLower = /[a-z]/.test(newPassword);
-  const hasNumber = /[0-9]/.test(newPassword);
-  const hasSpecial = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(newPassword);
+  const strengthScore = getPasswordScore(newPassword);
   const isDifferentFromCurrent = hasNew && currentPassword.length > 0 && newPassword !== currentPassword;
-
   const hasConfirm = confirmPassword.length > 0;
   const isMatch = hasConfirm && confirmPassword === newPassword;
   const isConfirmMismatch = hasConfirm && confirmPassword.length >= 2 && confirmPassword !== newPassword;
 
-  // Password strength calculation
-  const strengthScore = [hasMinLength, hasUpper, hasLower, hasNumber, hasSpecial].filter(Boolean).length;
-  let strengthLabel = '';
-  let strengthColor = '#E5E7EB';
-  let strengthWidth = '0%';
-
-  if (hasNew) {
-    if (strengthScore <= 2) {
-      strengthLabel = 'Weak';
-      strengthColor = '#EF4444';
-      strengthWidth = '33%';
-    } else if (strengthScore <= 4) {
-      strengthLabel = 'Medium';
-      strengthColor = '#F59E0B';
-      strengthWidth = '66%';
-    } else {
-      strengthLabel = 'Strong';
-      strengthColor = '#10B981';
-      strengthWidth = '100%';
-    }
-  }
-
-  // Form validity for button state
-  const isFormValid =
-    hasCurrent &&
-    isCurrentMinLength &&
-    hasMinLength &&
-    hasUpper &&
-    hasLower &&
-    hasNumber &&
-    hasSpecial &&
-    isDifferentFromCurrent &&
-    isMatch;
-
-  const handleChangePassword = async () => {
-    // Validation error checks before submitting
-    if (!hasCurrent) {
-      Alert.alert('Required Field', 'Current password is required');
-      return;
-    }
-    if (!isCurrentMinLength) {
-      Alert.alert('Validation Error', 'Current password must be at least 8 characters');
-      return;
-    }
-    if (!hasNew) {
-      Alert.alert('Required Field', 'New password is required');
-      return;
-    }
-    if (!hasMinLength) {
-      Alert.alert('Validation Error', 'Password must be at least 8 characters');
-      return;
-    }
-    if (!hasUpper) {
-      Alert.alert('Validation Error', 'Password must contain at least one uppercase letter');
-      return;
-    }
-    if (!hasLower) {
-      Alert.alert('Validation Error', 'Password must contain at least 1 lowercase letter');
-      return;
-    }
-    if (!hasNumber) {
-      Alert.alert('Validation Error', 'Password must contain at least 1 number');
-      return;
-    }
-    if (!hasSpecial) {
-      Alert.alert('Validation Error', 'Password must contain at least 1 special character');
-      return;
-    }
-    if (!isDifferentFromCurrent) {
-      Alert.alert('Validation Error', 'New password must be different from your current password');
-      return;
-    }
-    if (!hasConfirm) {
-      Alert.alert('Required Field', 'Please confirm your new password');
-      return;
-    }
-    if (!isMatch) {
-      Alert.alert('Validation Error', 'Passwords do not match');
-      return;
-    }
-
-    setIsLoading(true);
+  const handleChangePassword = handleSubmit(async values => {
     try {
-      await authService.changePassword(currentPassword, newPassword);
-      Alert.alert(
-        'Password Changed Successfully 🎉',
-        'Your password has been updated in our security records.',
-        [{ text: 'OK', onPress: () => router.back() }]
-      );
+      await authService.changePassword(values.currentPassword, values.newPassword);
+      showSuccess('Password changed', 'Your password has been updated.');
+      router.back();
     } catch (error: any) {
-      const msg = error?.message || 'Failed to change password. Please check your current password.';
-      Alert.alert('Password Change Failed', msg);
-    } finally {
-      setIsLoading(false);
+      showError(
+        'Password change failed',
+        error?.message || 'Please check your current password and try again.'
+      );
     }
-  };
+  });
 
   const handleForgotPassword = async () => {
     if (!user?.email) {
@@ -199,14 +127,21 @@ export default function ChangePasswordScreen() {
               currentPassword.length > 0 && (!isCurrentMinLength ? styles.invalidBorder : styles.validBorder)
             ]}>
               <Ionicons name="lock-closed-outline" size={20} color="#9CA3AF" style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                placeholder="Enter current password"
-                placeholderTextColor="#9CA3AF"
-                secureTextEntry={!showCurrentPassword}
-                value={currentPassword}
-                onChangeText={setCurrentPassword}
-                autoCapitalize="none"
+              <Controller
+                control={control}
+                name="currentPassword"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Enter current password"
+                    placeholderTextColor="#9CA3AF"
+                    secureTextEntry={!showCurrentPassword}
+                    autoCapitalize="none"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                  />
+                )}
               />
               <TouchableOpacity onPress={() => setShowCurrentPassword(!showCurrentPassword)} style={{ padding: 4 }} accessibilityRole="button" accessibilityLabel={showCurrentPassword ? 'Hide password' : 'Show password'}>
                 <Ionicons
@@ -226,17 +161,24 @@ export default function ChangePasswordScreen() {
             <Text style={styles.label}>New Password</Text>
             <View style={[
               styles.inputContainer,
-              hasNew && (strengthScore === 5 && isDifferentFromCurrent ? styles.validBorder : styles.focusBorder)
+              hasNew && (strengthScore === PASSWORD_RULES.length && isDifferentFromCurrent ? styles.validBorder : styles.focusBorder)
             ]}>
-              <Ionicons name="key-outline" size={20} color={hasNew && strengthScore === 5 ? "#10B981" : "#9CA3AF"} style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                placeholder="Enter new password"
-                placeholderTextColor="#9CA3AF"
-                secureTextEntry={!showNewPassword}
-                value={newPassword}
-                onChangeText={setNewPassword}
-                autoCapitalize="none"
+              <Ionicons name="key-outline" size={20} color={hasNew && strengthScore === PASSWORD_RULES.length ? "#10B981" : "#9CA3AF"} style={styles.inputIcon} />
+              <Controller
+                control={control}
+                name="newPassword"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Enter new password"
+                    placeholderTextColor="#9CA3AF"
+                    secureTextEntry={!showNewPassword}
+                    autoCapitalize="none"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                  />
+                )}
               />
               <TouchableOpacity onPress={() => setShowNewPassword(!showNewPassword)} style={{ padding: 4 }} accessibilityRole="button" accessibilityLabel={showNewPassword ? 'Hide password' : 'Show password'}>
                 <Ionicons
@@ -269,14 +211,21 @@ export default function ChangePasswordScreen() {
                 color={hasConfirm ? (isMatch ? "#10B981" : "#EF4444") : "#9CA3AF"}
                 style={styles.inputIcon}
               />
-              <TextInput
-                style={styles.input}
-                placeholder="Re-enter new password"
-                placeholderTextColor="#9CA3AF"
-                secureTextEntry={!showConfirmPassword}
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                autoCapitalize="none"
+              <Controller
+                control={control}
+                name="confirmPassword"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Re-enter new password"
+                    placeholderTextColor="#9CA3AF"
+                    secureTextEntry={!showConfirmPassword}
+                    autoCapitalize="none"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                  />
+                )}
               />
               <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)} style={{ padding: 4 }} accessibilityRole="button" accessibilityLabel={showConfirmPassword ? 'Hide password' : 'Show password'}>
                 <Ionicons
