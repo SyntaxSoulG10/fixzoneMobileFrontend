@@ -13,6 +13,8 @@ import Toast from 'react-native-toast-message';
 import { StripeProvider } from '@stripe/stripe-react-native';
 import NotificationPoller from '../components/NotificationPoller';
 import { StatusBar } from 'expo-status-bar';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from '../services/queryClient';
 
 const CustomToastCard = ({ text1, text2, type, onPress }: { text1?: string; text2?: string; type: string; onPress?: () => void }) => {
   let iconName: keyof typeof Ionicons.glyphMap = 'notifications';
@@ -175,15 +177,17 @@ function RootLayoutNav() {
 
 export default function Layout() {
   return (
-    <StripeProvider publishableKey={process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || ''}>
-      <AuthProvider>
-        <BookingProvider>
-          <StatusBar style="dark" />
-          <RootLayoutNav />
-          <NotificationPoller />
-          <Toast config={toastConfig} />
-        </BookingProvider>
-      </AuthProvider>
-    </StripeProvider>
+    <QueryClientProvider client={queryClient}>
+      <StripeProvider publishableKey={process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || ''}>
+        <AuthProvider>
+          <BookingProvider>
+            <StatusBar style="dark" />
+            <RootLayoutNav />
+            <NotificationPoller />
+            <Toast config={toastConfig} />
+          </BookingProvider>
+        </AuthProvider>
+      </StripeProvider>
+    </QueryClientProvider>
   );
 }

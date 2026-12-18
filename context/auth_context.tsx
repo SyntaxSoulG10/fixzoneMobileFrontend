@@ -5,6 +5,7 @@ import { authService, LoginRequest, LoginResponse, RegisterRequest } from '../se
 import { setUnauthorizedListener, clearCache } from '../services/api';
 import { notificationService, registerForPushNotificationsAsync } from '../services/notificationService';
 import { tokenStorage } from '../utils/tokenStorage';
+import { queryClient } from '../services/queryClient';
 import { logger } from '../utils/logger';
 
 /** The signed-in user's profile. The auth token is kept separately in secure storage. */
@@ -43,6 +44,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   /** Removes all locally stored auth state. Used by both logout and session expiry. */
   const clearSession = useCallback(async () => {
     await clearCache();
+    // Drop all cached server data so the next user never sees the previous user's data.
+    queryClient.clear();
     await tokenStorage.clear();
     setUser(null);
     setIsAuthenticated(false);
