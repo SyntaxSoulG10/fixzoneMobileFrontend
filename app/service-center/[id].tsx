@@ -1,17 +1,16 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Linking, Dimensions, Platform, ActivityIndicator, Share, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Linking, Dimensions, ActivityIndicator, Share, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import { serviceCenterService, ServiceCenterDTO, ServicePackageDTO } from '../../services/serviceCenterService';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { getServedLabel } from '../../components/home/ServicePackageCard';
-import * as Clipboard from 'expo-clipboard';
 import { openDirections } from '../../utils/location_utils';
 import { BlurView } from 'expo-blur';
+import { logger } from '../../utils/logger';
 
 const { width } = Dimensions.get('window');
 
@@ -91,7 +90,7 @@ export default function ServiceCenterDetails() {
       const data = await serviceCenterService.getServiceCenterById(centerId);
       setCenter(data);
     } catch (err) {
-      console.error('Failed to load service center:', err);
+      logger.error('Failed to load service center:', err);
     } finally {
       setIsLoading(false);
     }

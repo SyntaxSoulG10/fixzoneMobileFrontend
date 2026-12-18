@@ -2,13 +2,13 @@ import React from 'react';
 import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, Dimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { MOCK_BOOKINGS } from '../../constants/mock_data';
 import { COLORS } from '../../constants/colors';
 import { vehicleService, VehicleResponse } from '../../services/vehicleService';
 import { bookingService, BookingResponseDTO } from '../../services/bookingService';
 import { useAuth } from '../../context/auth_context';
 import { getDaysSinceService, getLastServiceDate } from '../../utils/date_utils';
 import { getVehicleIcon } from '../../utils/vehicle_utils';
+import { logger } from '../../utils/logger';
 
 const { width } = Dimensions.get('window');
 
@@ -41,7 +41,7 @@ export default function VehicleDetailsScreen() {
         const vehicleBookings = bookings.filter(b => b.vehicleId === id && b.status !== 'PENDING_PAYMENT');
         setVehicleHistory(vehicleBookings);
       } catch (e) {
-        console.error('Error fetching vehicle details', e);
+        logger.error('Error fetching vehicle details', e);
       } finally {
         setIsLoading(false);
       }

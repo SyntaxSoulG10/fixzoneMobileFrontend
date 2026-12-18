@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, TextInput, Dimensions, KeyboardAvoidingView, Platform, TouchableWithoutFeedback, Keyboard, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Dimensions, KeyboardAvoidingView, Platform, TouchableWithoutFeedback, Keyboard, ActivityIndicator, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,6 +9,7 @@ import { bookingService } from '../../services/bookingService';
 import { serviceCenterService } from '../../services/serviceCenterService';
 import { getVehicleIcon, checkVehiclePackageCompatibility } from '../../utils/vehicle_utils';
 import { formatTimeToBackend } from '../../utils/date_utils';
+import { logger } from '../../utils/logger';
 
 const { width } = Dimensions.get('window');
 
@@ -101,7 +102,7 @@ export default function BookServiceScreen() {
         const slots = await bookingService.getAvailableSlots(id as string, dateStr, packageId as string);
         setAvailableSlots(slots);
       } catch (err) {
-        console.error('Failed to fetch available slots in package booking:', err);
+        logger.error('Failed to fetch available slots in package booking:', err);
       } finally {
         setIsLoadingSlots(false);
       }
@@ -145,7 +146,7 @@ export default function BookServiceScreen() {
         }
 
       } catch (e) {
-        console.error('Error fetching booking data', e);
+        logger.error('Error fetching booking data', e);
       } finally {
         setIsLoading(false);
       }

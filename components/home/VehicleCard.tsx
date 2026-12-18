@@ -1,5 +1,4 @@
-import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
-import { COLORS } from '../../constants/colors';
+import { View, Text, Image, StyleSheet } from 'react-native';
 import { getDaysSinceService } from '../../utils/date_utils';
 import { getVehicleIcon } from '../../utils/vehicle_utils';
 import { Ionicons } from '@expo/vector-icons';

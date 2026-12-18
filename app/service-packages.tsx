@@ -21,6 +21,7 @@ import { COLORS } from '../constants/colors';
 import FilterBottomSheet, { FilterState } from '../components/home/FilterBottomSheet';
 import ServicePackageCard from '../components/home/ServicePackageCard';
 import { extractFilterOptions } from '../utils/filter_utils';
+import { logger } from '../utils/logger';
 
 export interface DisplayPackageItem {
   packageId: string;
@@ -96,7 +97,7 @@ export default function ServicePackagesScreen() {
             if (location) setUserLocation(location);
           }
         } catch (e) {
-          console.log('Location services unavailable, defaulting to N/A');
+          logger.debug('Location services unavailable, defaulting to N/A');
         }
       }
 
@@ -118,7 +119,7 @@ export default function ServicePackagesScreen() {
       // Determine if more pages exist
       setHasMore(!res.last && newCenters.length > 0);
     } catch (err) {
-      console.error('Failed to load packages data:', err);
+      logger.error('Failed to load packages data:', err);
     } finally {
       setIsLoading(false);
       setIsFetchingMore(false);

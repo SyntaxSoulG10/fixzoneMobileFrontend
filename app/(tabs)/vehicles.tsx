@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Modal, Alert, Dimensions, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Modal, Alert, Dimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, useGlobalSearchParams, router } from 'expo-router';
+import { useRouter, useGlobalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import ScreenContainer from '../../components/ui/ScreenContainer';
 import AppInput from '../../components/ui/AppInput';
@@ -17,6 +17,7 @@ import { imageKitService } from '../../services/imageKitService';
 import { getDaysSinceService, getLastServiceDate, formatDisplayDate } from '../../utils/date_utils';
 import { getVehicleIcon, formatLicenseNumber, validateLicenseNumber, formatVehicleModel, validateVehicleModel } from '../../utils/vehicle_utils';
 import { ALL_VEHICLE_TYPE_NAMES, getBrandsForVehicleType } from '../../constants/vehicle_data';
+import { logger } from '../../utils/logger';
 
 const { width } = Dimensions.get('window');
 
@@ -81,7 +82,7 @@ export default function VehiclesScreen() {
       });
       setVehicleLastServiceMap(serviceMap);
     } catch (e) {
-      console.error('Failed to fetch vehicles', e);
+      logger.error('Failed to fetch vehicles', e);
     } finally {
       setIsLoading(false);
     }

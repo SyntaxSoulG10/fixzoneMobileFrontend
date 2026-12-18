@@ -2,6 +2,10 @@ import React, { createContext, useContext, useState, useEffect, ReactNode, useCa
 import { bookingService, BookingResponseDTO, BookingRequestDTO } from '../services/bookingService';
 import { useAuth } from './auth_context';
 import { clearCache } from '../services/api';
+import { usePolling } from '../utils/usePolling';
+import { logger } from '../utils/logger';
+
+const BOOKINGS_POLL_INTERVAL_MS = 30_000;
 
 interface BookingContextType {
   bookings: BookingResponseDTO[];
@@ -41,7 +45,8 @@ export function BookingProvider({ children }: { children: ReactNode }) {
     }
     try {
       if (!isSilent) setIsLoading(true);
-      const data = await bookingService.getBookingsByCustomer(authUser.userId);
+      // Background refreshes must bypass the GET cache, otherwise they return stale data.
+      const data = await bookingService.getBookingsByCustomer(authUser.userId, { skipCache: isSilent });
       const sorted = [...data].sort((a, b) => 
         new Date(b.bookingDate).getTime() - new Date(a.bookingDate).getTime()
       );
@@ -54,7 +59,7 @@ export function BookingProvider({ children }: { children: ReactNode }) {
         setBookings([]);
         return;
       }
-      console.error('Failed to fetch bookings', e);
+      logger.error('Failed to fetch bookings', e);
     } finally {
       if (!isSilent) setIsLoading(false);
     }
@@ -78,18 +83,13 @@ export function BookingProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     fetchBookings(false);
+  }, [fetchBookings]);
 
-    if (!authUser?.userId) return;
-
-    // Refresh bookings in background every 4 seconds silently
-    const intervalId = setInterval(() => {
-      fetchBookings(true);
-    }, 4000);
-
-    return () => {
-      clearInterval(intervalId);
-    };
-  }, [fetchBookings, authUser?.userId]);
+  // Silently refresh bookings in the background while the app is in the foreground.
+  const pollBookings = useCallback(() => {
+    fetchBookings(true);
+  }, [fetchBookings]);
+  usePolling(pollBookings, BOOKINGS_POLL_INTERVAL_MS, !!authUser?.userId);
 
   const addBooking = async (data: BookingRequestDTO) => {
     try {
@@ -101,7 +101,7 @@ export function BookingProvider({ children }: { children: ReactNode }) {
       await fetchBookings(false);
       return response;
     } catch (e) {
-      console.error('Failed to add booking', e);
+      logger.error('Failed to add booking', e);
       throw e;
     }
   };
@@ -111,7 +111,7 @@ export function BookingProvider({ children }: { children: ReactNode }) {
       await bookingService.cancelBooking(bookingId);
       await fetchBookings(false);
     } catch (e) {
-      console.error('Failed to cancel booking', e);
+      logger.error('Failed to cancel booking', e);
       throw e;
     }
   };
@@ -122,7 +122,7 @@ export function BookingProvider({ children }: { children: ReactNode }) {
       await bookingService.rescheduleBooking(bookingId, newDate, formattedTime);
       await fetchBookings(false);
     } catch (e) {
-      console.error('Failed to reschedule booking', e);
+      logger.error('Failed to reschedule booking', e);
       throw e;
     }
   };
@@ -132,7 +132,7 @@ export function BookingProvider({ children }: { children: ReactNode }) {
       await bookingService.completePayment(bookingId, gatewaySessionId);
       await fetchBookings(false);
     } catch (e) {
-      console.error('Failed to complete payment', e);
+      logger.error('Failed to complete payment', e);
       throw e;
     }
   };

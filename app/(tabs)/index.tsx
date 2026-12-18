@@ -14,10 +14,11 @@ import { useAuth } from '../../context/auth_context';
 import { vehicleService, VehicleResponse } from '../../services/vehicleService';
 import { bookingService } from '../../services/bookingService';
 import { serviceCenterService, ServiceCenterDTO } from '../../services/serviceCenterService';
-import { getDaysSinceService, getLastServiceDate } from '../../utils/date_utils';
+import { getLastServiceDate } from '../../utils/date_utils';
 import * as Location from 'expo-location';
 import { calculateDistance } from '../../utils/location_utils';
 import { applyFilters, extractFilterOptions } from '../../utils/filter_utils';
+import { logger } from '../../utils/logger';
 
 export default function HomeScreen() {
   const { user: authUser } = useAuth();
@@ -58,8 +59,8 @@ export default function HomeScreen() {
           });
         }
         if (location) setUserLocation(location);
-      } catch (e) {
-        console.log('Location services unavailable on device');
+      } catch {
+        logger.debug('Location services unavailable on device');
       }
     };
     fetchLocation();
@@ -72,7 +73,7 @@ export default function HomeScreen() {
       const res = await serviceCenterService.getNearbyServiceCenters(lat, lng, 15, 0, 10);
       setNearbyCenters(res.content);
     } catch (e) {
-      console.error('Failed to fetch nearby centers', e);
+      logger.error('Failed to fetch nearby centers', e);
       setNearbyError('Unable to load service centers.');
     } finally {
       setIsLoadingNearby(false);
@@ -99,7 +100,7 @@ export default function HomeScreen() {
       setTrustedCenters(data);
       hasFetchedTrusted.current = true;
     } catch (e) {
-      console.error('Failed to fetch trusted centers', e);
+      logger.error('Failed to fetch trusted centers', e);
     } finally {
       setIsLoadingTrusted(false);
     }
@@ -125,7 +126,7 @@ export default function HomeScreen() {
       });
       setVehicleLastServiceMap(serviceMap);
     } catch (e) {
-      console.error('Failed to fetch vehicles', e);
+      logger.error('Failed to fetch vehicles', e);
     } finally {
       setIsLoadingVehicles(false);
     }
@@ -321,7 +322,7 @@ export default function HomeScreen() {
               />
             ) : (
               <Text style={{ color: '#6B7280', textAlign: 'center', marginVertical: 10 }}>
-                You haven't visited any service centers yet.
+                You haven&apos;t visited any service centers yet.
               </Text>
             )}
           </View>

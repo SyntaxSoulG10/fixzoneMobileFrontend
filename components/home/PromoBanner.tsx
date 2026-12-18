@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, Dimensions, StyleSheet, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import { COLORS } from '../../constants/colors';
-import { MOCK_SERVICE_CENTERS, MOCK_VEHICLES } from '../../constants/mock_data';
 import { BookingResponseDTO } from '../../services/bookingService';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';

@@ -1,5 +1,5 @@
 import "../global.css";
-import "react-native-gesture-handler";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useRouter, useSegments } from "expo-router";
 import { Drawer } from "expo-router/drawer";
 import { AuthProvider, useAuth } from "../context/auth_context";
@@ -7,8 +7,7 @@ import { useEffect } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import CustomDrawer from "../components/navigation/CustomDrawer";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { UserProvider } from "../context/UserContext";
+
 import { BookingProvider } from "../context/BookingContext";
 import Toast from 'react-native-toast-message';
 import { StripeProvider } from '@stripe/stripe-react-native';
@@ -178,14 +177,12 @@ export default function Layout() {
   return (
     <StripeProvider publishableKey={process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || ''}>
       <AuthProvider>
-        <UserProvider>
-          <BookingProvider>
-            <StatusBar style="dark" />
-            <RootLayoutNav />
-            <NotificationPoller />
-            <Toast config={toastConfig} />
-          </BookingProvider>
-        </UserProvider>
+        <BookingProvider>
+          <StatusBar style="dark" />
+          <RootLayoutNav />
+          <NotificationPoller />
+          <Toast config={toastConfig} />
+        </BookingProvider>
       </AuthProvider>
     </StripeProvider>
   );

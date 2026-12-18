@@ -3,17 +3,15 @@ import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, usePathname } from 'expo-router';
 import { useAuth } from '../../context/auth_context';
-import { useUser } from '../../context/UserContext';
 
 export default function CustomDrawer(props: any) {
   const router = useRouter();
   const pathname = usePathname();
   const { logout, user: authUser } = useAuth();
-  const { user } = useUser();
-  
-  const displayName = authUser?.fullName || user.name;
-  const displayPhone = authUser?.phone || user.mobile;
-  const displayImage = authUser?.profilePictureUrl || user.profileImage;
+
+  const displayName = authUser?.fullName || '';
+  const displayPhone = authUser?.phone || '';
+  const displayImage = authUser?.profilePictureUrl || null;
 
   const menuItems = [
     { label: 'Dash Board', icon: 'grid-outline', route: '/(tabs)' },

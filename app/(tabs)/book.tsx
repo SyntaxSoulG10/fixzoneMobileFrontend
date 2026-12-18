@@ -14,6 +14,7 @@ import { calculateDistance } from '../../utils/location_utils';
 import { Ionicons } from '@expo/vector-icons';
 import { applyFilters, extractFilterOptions } from '../../utils/filter_utils';
 import { DisplayPackageItem } from '../service-packages';
+import { logger } from '../../utils/logger';
 
 export default function BookScreen() {
   const router = useRouter();
@@ -72,7 +73,7 @@ export default function BookScreen() {
           if (location) setUserLocation(location);
         }
       } catch (e) {
-        console.log('Location services unavailable, defaulting center distance to N/A');
+        logger.debug('Location services unavailable, defaulting center distance to N/A');
       }
     };
     fetchLocation();
@@ -100,7 +101,7 @@ export default function BookScreen() {
       const data = await serviceCenterService.getAllServiceCenters();
       setServiceCenters(data.content);
     } catch (error) {
-      console.error('Failed to fetch centers:', error);
+      logger.error('Failed to fetch centers:', error);
     } finally {
       setIsLoading(false);
     }

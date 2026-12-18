@@ -1,19 +1,18 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Dimensions, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Dimensions, Platform, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import Constants from 'expo-constants';
-import { serviceCenterService, ServiceCenterDTO, ServicePackageDTO } from '../../services/serviceCenterService';
+import { serviceCenterService, ServiceCenterDTO } from '../../services/serviceCenterService';
 import { vehicleService, VehicleResponse } from '../../services/vehicleService';
 import { useAuth } from '../../context/auth_context';
 import { bookingService } from '../../services/bookingService';
 import { getVehicleIcon, checkVehiclePackageCompatibility } from '../../utils/vehicle_utils';
 import { formatTimeToBackend } from '../../utils/date_utils';
 import AddVehicleModal from '../../components/booking/AddVehicleModal';
-import { Alert } from 'react-native';
+import { logger } from '../../utils/logger';
 
 const { width } = Dimensions.get('window');
 
@@ -108,7 +107,7 @@ export default function SelectScheduleScreen() {
         return null; // Don't auto-select the first vehicle
       });
     } catch (err) {
-      console.error('Failed to load booking data:', err);
+      logger.error('Failed to load booking data:', err);
     } finally {
       setIsLoading(false);
     }
@@ -140,7 +139,7 @@ export default function SelectScheduleScreen() {
         setSelectedTime(null);
       }
     } catch (err) {
-      console.error('Failed to fetch slots:', err);
+      logger.error('Failed to fetch slots:', err);
     } finally {
       setIsLoadingSlots(false);
     }

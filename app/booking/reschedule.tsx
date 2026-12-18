@@ -6,6 +6,7 @@ import { useBookings } from '../../context/BookingContext';
 import { vehicleService, VehicleResponse } from '../../services/vehicleService';
 import { bookingService } from '../../services/bookingService';
 import { useAuth } from '../../context/auth_context';
+import { logger } from '../../utils/logger';
 
 const { width } = Dimensions.get('window');
 
@@ -59,7 +60,7 @@ export default function RescheduleScreen() {
         const data = await vehicleService.getVehiclesByUser(authUser.userId);
         setUserVehicles(data);
       } catch (e) {
-        console.error('Failed to fetch vehicles in reschedule', e);
+        logger.error('Failed to fetch vehicles in reschedule', e);
       }
     };
     fetchVehicles();
@@ -113,7 +114,7 @@ export default function RescheduleScreen() {
         const slots = await bookingService.getAvailableSlots(booking.centerId, dateStr, booking.packageId);
         setAvailableSlots(slots);
       } catch (err) {
-        console.error('Failed to fetch available slots in reschedule:', err);
+        logger.error('Failed to fetch available slots in reschedule:', err);
       } finally {
         setIsLoadingSlots(false);
       }

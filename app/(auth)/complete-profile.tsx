@@ -1,22 +1,20 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Switch, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenContainer from '../../components/ui/ScreenContainer';
 import BackButton from '../../components/ui/BackButton';
 import AppInput from '../../components/ui/AppInput';
 import AppButton from '../../components/ui/AppButton';
-import AppDropdown from '../../components/ui/AppDropdown';
 import { COLORS } from '../../constants/colors';
-import { useUser } from '../../context/UserContext';
 import { useAuth } from '../../context/auth_context';
+import { logger } from '../../utils/logger';
 
 
 
 export default function CompleteProfileScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const { updateUser, addVehicle: saveVehicle } = useUser();
   const { signup, error: authError } = useAuth();
   
   // Profile state
@@ -63,13 +61,8 @@ export default function CompleteProfileScreen() {
         password,
         phone: `+94 ${phone.replace(/\s/g, '')}`
       });
-
-      updateUser({
-        name: fullName,
-        mobile: `+94 ${phone.replace(/\s/g, '')}`,
-      });
     } catch (error) {
-      console.error('Signup failed', error);
+      logger.error('Signup failed', error);
     } finally {
       setIsLoading(false);
     }

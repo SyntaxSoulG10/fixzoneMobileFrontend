@@ -1,7 +1,7 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { tokenStorage } from '../utils/tokenStorage';
+import { logger } from '../utils/logger';
 
-// export const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://fixzone-backend.onrender.com/api';
-export const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://10.15.161.1:8081/api';
+export const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://fixzone-backend.onrender.com/api';
 
 // Global session expiration listener callback
 type UnauthorizedListener = () => void;
@@ -11,74 +11,82 @@ export function setUnauthorizedListener(listener: UnauthorizedListener | null) {
   unauthorizedListener = listener;
 }
 
+export interface RequestOptions extends RequestInit {
+  /** Bypass the in-memory GET cache and always hit the server. Use for polling / refresh. */
+  skipCache?: boolean;
+}
+
 // Simple in-memory cache
-const cache = new Map<string, { data: any; timestamp: number }>();
+const cache = new Map<string, { data: unknown; timestamp: number }>();
 const CACHE_DURATION_MS = 1000 * 60 * 2; // 2 minutes
 
 export async function clearCache() {
   cache.clear();
 }
 
-export async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+export async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+  const { skipCache = false, ...fetchOptions } = options;
   const url = `${BASE_URL}${endpoint}`;
-  console.log(`[API Request] ${options.method || 'GET'} ${url}`);
-  
-  const method = (options.method || 'GET').toUpperCase();
+  const method = (fetchOptions.method || 'GET').toUpperCase();
   const isGet = method === 'GET';
-  
-  if (isGet) {
+
+  logger.debug(`[API Request] ${method} ${url}`);
+
+  if (isGet && !skipCache) {
     const cached = cache.get(url);
     if (cached && Date.now() - cached.timestamp < CACHE_DURATION_MS) {
       return cached.data as T;
     }
   }
 
-  const token = await AsyncStorage.getItem('token');
-  
+  const token = await tokenStorage.get();
+
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...((options.headers as Record<string, string>) || {}),
+    ...((fetchOptions.headers as Record<string, string>) || {}),
   };
 
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  let response;
+  let response: Response;
   try {
     response = await fetch(url, {
-      ...options,
+      ...fetchOptions,
       headers,
     });
   } catch (err: any) {
-    console.error(`[API Network Error] ${url}:`, err);
-    throw new Error(`Network error connecting to backend: ${err.message || 'Unable to reach server'}`);
+    logger.error(`[API Network Error] ${url}:`, err);
+    throw new Error(`Network error connecting to backend: ${err?.message || 'Unable to reach server'}`);
   }
 
-
   const text = await response.text();
-  let data;
+  let data: any;
   try {
     data = JSON.parse(text);
-  } catch (e) {
+  } catch {
     data = { message: text };
   }
 
   if (!response.ok) {
-    const errorMsg = data.message || data.error || `Server error: ${response.status}`;
-    const details = data.details ? ` — ${data.details}` : '';
+    const errorMsg = data?.message || data?.error || `Server error: ${response.status}`;
+    const details = data?.details ? ` — ${data.details}` : '';
     const fullErrorMsg = `${errorMsg}${details}`;
 
-    // Check for 401/403 or invalid deleted user token
-    const isSessionInvalid = 
-      response.status === 401 || 
-      response.status === 403 ||
-      fullErrorMsg.includes('User not found') ||
-      fullErrorMsg.includes('Customer not found');
+    // Check for 401/403 or invalid deleted user token. Only applies to authenticated
+    // requests, so e.g. a wrong password on /auth/login shows the server's message
+    // instead of a "Session Expired" alert.
+    const isSessionInvalid =
+      !!token &&
+      (response.status === 401 ||
+        response.status === 403 ||
+        fullErrorMsg.includes('User not found') ||
+        fullErrorMsg.includes('Customer not found'));
 
     if (isSessionInvalid) {
-      console.warn(`Invalid session detected (${fullErrorMsg}). Clearing token...`);
-      await AsyncStorage.multiRemove(['token', 'user', 'userRole']);
+      logger.warn(`Invalid session detected (${fullErrorMsg}). Clearing token...`);
+      await tokenStorage.clear();
       cache.clear();
 
       if (unauthorizedListener) {
@@ -92,10 +100,10 @@ export async function request<T>(endpoint: string, options: RequestInit = {}): P
   }
 
   if (isGet) {
-    // Save successful GET requests to cache
+    // Save successful GET requests to cache (also refreshes it after a skipCache fetch)
     cache.set(url, { data, timestamp: Date.now() });
   } else {
-    // If it's a POST/PUT/DELETE, clear the entire cache to ensure freshness 
+    // If it's a POST/PUT/DELETE, clear the entire cache to ensure freshness
     // for subsequent GET requests (e.g., if a booking is created, history updates)
     cache.clear();
   }

@@ -45,7 +45,8 @@
           "merchantIdentifier": "merchant.com.fixzone.mobile",
           "enableGooglePay": false
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

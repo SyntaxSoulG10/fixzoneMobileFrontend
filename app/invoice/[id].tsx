@@ -6,6 +6,7 @@ import { bookingService, BookingResponseDTO } from '../../services/bookingServic
 import { vehicleService, VehicleResponse } from '../../services/vehicleService';
 import { serviceCenterService, ServiceCenterDTO } from '../../services/serviceCenterService';
 import { downloadInvoicePDF } from '../../services/pdfService';
+import { logger } from '../../utils/logger';
 
 const { width } = Dimensions.get('window');
 
@@ -34,7 +35,7 @@ export default function InvoiceScreen() {
         setVehicle(vehicleData);
         setCenter(centerData);
       } catch (e) {
-        console.error('Failed to load invoice data', e);
+        logger.error('Failed to load invoice data', e);
       } finally {
         setIsLoading(false);
       }

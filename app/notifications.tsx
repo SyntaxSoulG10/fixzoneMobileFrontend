@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import Toast from 'react-native-toast-message';
 import { notificationService, NotificationDTO } from '../services/notificationService';
+import { logger } from '../utils/logger';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -201,7 +202,7 @@ export default function NotificationsScreen() {
       setInboxNotifs(sortedInbox);
       setArchivedNotifs(sortedArchived);
     } catch (e) {
-      console.error('Failed to fetch notifications', e);
+      logger.error('Failed to fetch notifications', e);
     } finally {
       setIsLoading(false);
     }
@@ -234,7 +235,7 @@ export default function NotificationsScreen() {
       await notificationService.markAllAsRead();
       setInboxNotifs(prev => prev.map(n => ({ ...n, isRead: true })));
     } catch (e) {
-      console.error('Failed to mark all as read', e);
+      logger.error('Failed to mark all as read', e);
     }
   };
 
@@ -245,7 +246,7 @@ export default function NotificationsScreen() {
       await notificationService.markAsRead(id);
       setInboxNotifs(prev => prev.map(n => (n.id === id ? { ...n, isRead: true } : n)));
     } catch (e) {
-      console.error('Failed to mark as read', e);
+      logger.error('Failed to mark as read', e);
     }
   };
 
@@ -276,7 +277,7 @@ export default function NotificationsScreen() {
     try {
       await notificationService.archiveNotification(id);
     } catch (e) {
-      console.error('Failed to sync archive with backend:', e);
+      logger.error('Failed to sync archive with backend:', e);
     }
   };
 
@@ -298,7 +299,7 @@ export default function NotificationsScreen() {
     try {
       await notificationService.unarchiveNotification(id);
     } catch (e) {
-      console.error('Failed to sync restore with backend:', e);
+      logger.error('Failed to sync restore with backend:', e);
     }
   };
 
@@ -320,7 +321,7 @@ export default function NotificationsScreen() {
     try {
       await notificationService.deleteNotification(id);
     } catch (e) {
-      console.error('Failed to sync notification deletion with backend:', e);
+      logger.error('Failed to sync notification deletion with backend:', e);
     }
   };
 

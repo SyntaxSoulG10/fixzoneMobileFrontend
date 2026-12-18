@@ -2,20 +2,18 @@ import React, { useState, useCallback } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../constants/colors';
-import { MOCK_USER } from '../../constants/mock_data';
 
 import { useNavigation } from '@react-navigation/native';
 import { DrawerNavigationProp } from '@react-navigation/drawer';
 
 import { useRouter, useFocusEffect } from 'expo-router';
-import { useUser } from '../../context/UserContext';
 import { useAuth } from '../../context/auth_context';
 import { notificationService } from '../../services/notificationService';
+import { logger } from '../../utils/logger';
 
 export default function HomeHeader() {
   const navigation = useNavigation<DrawerNavigationProp<any>>();
   const router = useRouter();
-  const { user } = useUser();
   const { user: authUser } = useAuth();
   const [hasUnread, setHasUnread] = useState(false);
 
@@ -28,14 +26,14 @@ export default function HomeHeader() {
           const unread = notifications.some(n => !n.isRead);
           setHasUnread(unread);
         } catch (error) {
-          console.log('Error fetching notifications for header:', error);
+          logger.debug('Error fetching notifications for header:', error);
         }
       };
       fetchUnreadStatus();
     }, [authUser?.userId])
   );
 
-  const fullName = authUser?.fullName || user.name;
+  const fullName = authUser?.fullName || '';
   const nameParts = fullName.trim().split(/\s+/);
   const lastName = nameParts.length > 0 ? nameParts[nameParts.length - 1] : '';
 
@@ -54,9 +52,9 @@ export default function HomeHeader() {
       <View style={styles.rightSection}>
         <TouchableOpacity style={styles.profileButton} onPress={() => router.push('/profile')}>
           <View style={styles.avatarBorder}>
-            {(authUser?.profilePictureUrl || user.profileImage) ? (
+            {authUser?.profilePictureUrl ? (
               <Image
-                source={{ uri: authUser?.profilePictureUrl || user.profileImage || '' }}
+                source={{ uri: authUser.profilePictureUrl }}
                 style={styles.avatar}
               />
             ) : (

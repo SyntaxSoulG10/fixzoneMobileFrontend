@@ -1,12 +1,11 @@
 import React from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Dimensions } from 'react-native';
+import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { VehicleType } from '../../constants/mock_data';
 import { isServiceCenterOpen } from '../../utils/businessHours';
 
-const { width } = Dimensions.get('window');
 
 interface ServiceCenterCardProps {
   id: string;

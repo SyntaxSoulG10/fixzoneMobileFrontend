@@ -93,7 +93,7 @@ export default function AuthScreen() {
     setIsSubmitting(true);
     try {
       await login({ email, password });
-    } catch (error) {
+    } catch {
       // Error handled in auth_context
     } finally {
       setIsSubmitting(false);

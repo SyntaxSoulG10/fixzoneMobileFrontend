@@ -1,20 +1,22 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Dimensions, Alert, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, RefreshControl, Modal, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useBookings } from '../../context/BookingContext';
 import { bookingService, BookingResponseDTO, BookingStatusHistoryDTO } from '../../services/bookingService';
 import { vehicleService, VehicleResponse } from '../../services/vehicleService';
 import { useAuth } from '../../context/auth_context';
-import { Modal, ActivityIndicator } from 'react-native';
-import { MOCK_SERVICE_CENTERS } from '../../constants/mock_data';
+
 import { checkNotificationsNow } from '../../components/NotificationPoller';
 import { downloadInvoicePDF } from '../../services/pdfService';
-import { formatTimeFromBackend, formatDisplayDate, formatDisplayDateTime } from '../../utils/date_utils';
+import { formatTimeFromBackend, formatDisplayDateTime } from '../../utils/date_utils';
 
 import { clearCache } from '../../services/api';
+import { usePolling } from '../../utils/usePolling';
+import { logger } from '../../utils/logger';
 
-const { width } = Dimensions.get('window');
+const SUMMARY_POLL_INTERVAL_MS = 10_000;
+
 
 function formatDuration(mins?: number): string {
   if (!mins || mins <= 0) return '60 mins';
@@ -59,55 +61,45 @@ export default function HistoryScreen() {
         const data = await vehicleService.getVehiclesByUser(authUser.userId);
         setUserVehicles(data);
       } catch (e) {
-        console.error('Failed to fetch vehicles in history', e);
+        logger.error('Failed to fetch vehicles in history', e);
       }
     };
     fetchVehicles();
   }, [authUser?.userId]);
 
-  // Keep open summary modal updated in real-time (status & history timeline polling)
-  React.useEffect(() => {
-    let intervalId: ReturnType<typeof setInterval> | null = null;
+  // Keep open summary modal updated (status & history timeline polling).
+  // Polls only while the modal is open and the app is in the foreground.
+  const selectedBookingId = selectedBooking?.bookingId;
+  const fetchSummaryRealtimeData = React.useCallback(async () => {
+    if (!selectedBookingId) return;
+    try {
+      const [history, latestBooking] = await Promise.all([
+        bookingService.getStatusHistory(selectedBookingId, { skipCache: true }),
+        bookingService.getBookingById(selectedBookingId, { skipCache: true })
+      ]);
 
-    if (isSummaryVisible && selectedBooking) {
-      const targetId = selectedBooking.bookingId;
-
-      const fetchRealtimeData = async () => {
-        try {
-          const [history, latestBooking] = await Promise.all([
-            bookingService.getStatusHistory(targetId),
-            bookingService.getBookingById(targetId)
-          ]);
-
-          setStatusHistory(prev => {
-            if (JSON.stringify(prev) !== JSON.stringify(history)) {
-              return history;
-            }
-            return prev;
-          });
-
-          if (latestBooking) {
-            updateSingleBooking(latestBooking);
-            setSelectedBooking(prev => {
-              if (prev && (prev.status !== latestBooking.status || prev.bookingDate !== latestBooking.bookingDate || prev.bookingTime !== latestBooking.bookingTime)) {
-                return latestBooking;
-              }
-              return prev;
-            });
-          }
-        } catch (e) {
-          console.error('Error fetching realtime summary data', e);
+      setStatusHistory(prev => {
+        if (JSON.stringify(prev) !== JSON.stringify(history)) {
+          return history;
         }
-      };
+        return prev;
+      });
 
-      // Poll every 2.5 seconds silently for realtime timeline and status updates
-      intervalId = setInterval(fetchRealtimeData, 2500);
+      if (latestBooking) {
+        updateSingleBooking(latestBooking);
+        setSelectedBooking(prev => {
+          if (prev && prev.bookingId === latestBooking.bookingId && (prev.status !== latestBooking.status || prev.bookingDate !== latestBooking.bookingDate || prev.bookingTime !== latestBooking.bookingTime)) {
+            return latestBooking;
+          }
+          return prev;
+        });
+      }
+    } catch (e) {
+      logger.error('Error fetching realtime summary data', e);
     }
+  }, [selectedBookingId, updateSingleBooking]);
 
-    return () => {
-      if (intervalId) clearInterval(intervalId);
-    };
-  }, [isSummaryVisible, selectedBooking?.bookingId, updateSingleBooking]);
+  usePolling(fetchSummaryRealtimeData, SUMMARY_POLL_INTERVAL_MS, isSummaryVisible && !!selectedBookingId);
 
   const getFilterCount = (filter: FilterStatus) => {
     if (filter === 'All') return bookings.length;
@@ -220,7 +212,7 @@ export default function HistoryScreen() {
                   }
                 }
               ]);
-            } catch (e) {
+            } catch {
               Alert.alert('Error', 'Failed to cancel booking');
             }
           }
@@ -257,11 +249,7 @@ export default function HistoryScreen() {
     });
   };
   const getPackageBullets = (booking: BookingResponseDTO) => {
-    let desc = booking.packageDescription;
-
-    if (!desc) {
-      desc = MOCK_SERVICE_CENTERS.find(c => c.id === booking.centerId)?.packages?.find(p => p.id === booking.packageId)?.description;
-    }
+    const desc = booking.packageDescription;
 
     if (!desc) {
       return [
@@ -288,7 +276,7 @@ export default function HistoryScreen() {
       const history = await bookingService.getStatusHistory(booking.bookingId);
       setStatusHistory(history);
     } catch (e) {
-      console.error('Failed to load status history', e);
+      logger.error('Failed to load status history', e);
     } finally {
       setIsLoadingHistory(false);
     }
