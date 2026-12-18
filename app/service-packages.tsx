@@ -10,7 +10,9 @@ import {
   ScrollView,
   Modal,
   TouchableWithoutFeedback,
+  RefreshControl,
 } from 'react-native';
+import { usePullToRefresh } from '../hooks/usePullToRefresh';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -64,7 +66,9 @@ export default function ServicePackagesScreen() {
     hasNextPage: hasMore,
     isFetchingNextPage: isFetchingMore,
     fetchNextPage,
+    refetch,
   } = useInfiniteServiceCenters(PAGE_SIZE);
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
   const flatListRef = useRef<FlatList>(null);
 
   // Filter bottom sheet state
@@ -303,6 +307,9 @@ export default function ServicePackagesScreen() {
           keyExtractor={(item) => item.packageId}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#E84E0F']} tintColor="#E84E0F" />
+          }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Ionicons name="cube-outline" size={48} color="#9CA3AF" />

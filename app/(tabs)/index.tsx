@@ -17,6 +17,7 @@ import * as Location from 'expo-location';
 import { calculateDistance } from '../../utils/location_utils';
 import { applyFilters, extractFilterOptions } from '../../utils/filter_utils';
 import { logger } from '../../utils/logger';
+import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 
 export default function HomeScreen() {
   const { pendingBookings } = useBookings();
@@ -40,7 +41,6 @@ export default function HomeScreen() {
   });
 
   const [userLocation, setUserLocation] = useState<Location.LocationObject | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
 
   useEffect(() => {
     const fetchLocation = async () => {
@@ -95,11 +95,7 @@ export default function HomeScreen() {
     }, [refetchAll])
   );
 
-  const onRefresh = useCallback(async () => {
-    setIsRefreshing(true);
-    await refetchAll();
-    setIsRefreshing(false);
-  }, [refetchAll]);
+  const { refreshing: isRefreshing, onRefresh } = usePullToRefresh(refetchAll);
 
   const router = useRouter();
 

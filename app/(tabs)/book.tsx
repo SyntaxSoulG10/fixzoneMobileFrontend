@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, TouchableWithoutFeedback, Keyboard, ActivityIndicator, TextInput, Modal } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, TouchableWithoutFeedback, Keyboard, ActivityIndicator, TextInput, Modal, RefreshControl } from 'react-native';
+import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import HomeHeader from '../../components/home/HomeHeader';
 import SearchBar from '../../components/home/SearchBar';
@@ -26,6 +27,7 @@ export default function BookScreen() {
   const centersQuery = useServiceCenters();
   const serviceCenters = useMemo(() => centersQuery.data ?? [], [centersQuery.data]);
   const isLoading = centersQuery.isLoading;
+  const { refreshing, onRefresh } = usePullToRefresh(centersQuery.refetch);
   const [userLocation, setUserLocation] = useState<Location.LocationObject | null>(null);
   const [filters, setFilters] = useState<FilterState>({
     distance: '',
@@ -317,6 +319,9 @@ export default function BookScreen() {
             keyExtractor={(item) => activeTab === 'centers' ? item.centerId : `${item.centerId}-${item.packageId}`}
             renderItem={activeTab === 'centers' ? renderServiceCenter : (renderServicePackage as any)}
             contentContainerStyle={styles.listContent}
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#E84E0F']} tintColor="#E84E0F" />
+            }
             ListHeaderComponent={
               <View style={styles.sectionHeader}>
                 <View style={styles.tabRow}>

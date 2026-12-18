@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, RefreshCon
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useBookings, useBookingDetail, useBookingStatusHistory } from '../../hooks/useBookingQueries';
+import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 import { BookingResponseDTO, BookingStatusHistoryDTO } from '../../services/bookingService';
 import { useUserVehicles } from '../../hooks/useVehicleQueries';
 
@@ -30,7 +31,6 @@ export default function HistoryScreen() {
   const [activeFilter, setActiveFilter] = useState<FilterStatus>('All');
   const [selectedBookingId, setSelectedBookingId] = useState<string | undefined>(undefined);
   const [isSummaryVisible, setIsSummaryVisible] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
 
   useFocusEffect(
     React.useCallback(() => {
@@ -38,11 +38,7 @@ export default function HistoryScreen() {
     }, [refreshBookings])
   );
 
-  const handlePullToRefresh = async () => {
-    setIsRefreshing(true);
-    await refreshBookings();
-    setIsRefreshing(false);
-  };
+  const { refreshing: isRefreshing, onRefresh: handlePullToRefresh } = usePullToRefresh(refreshBookings);
 
   const { data: userVehicles = [] } = useUserVehicles();
 

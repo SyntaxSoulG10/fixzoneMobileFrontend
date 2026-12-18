@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Modal, Alert, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Modal, Alert, Dimensions, RefreshControl } from 'react-native';
+import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useGlobalSearchParams } from 'expo-router';
@@ -58,6 +59,11 @@ export default function VehiclesScreen() {
   const deleteVehicleMutation = useDeleteVehicle();
   const vehicles = useMemo(() => vehiclesQuery.data ?? [], [vehiclesQuery.data]);
   const isLoading = vehiclesQuery.isLoading;
+  const { refetch: refetchVehicleList } = vehiclesQuery;
+  const { refetch: refetchBookingList } = bookingsQuery;
+  const { refreshing, onRefresh } = usePullToRefresh(
+    useCallback(() => Promise.all([refetchVehicleList(), refetchBookingList()]), [refetchVehicleList, refetchBookingList])
+  );
   const vehicleLastServiceMap = useMemo(() => {
     const serviceMap: Record<string, string> = {};
     vehicles.forEach(v => {
@@ -330,6 +336,9 @@ export default function VehiclesScreen() {
         style={{ flex: 1 }}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#E84E0F']} tintColor="#E84E0F" />
+        }
       >
         {!isLoading && vehicles.length === 0 ? (
           <View style={{ alignItems: 'center', width: '100%', paddingVertical: 16 }}>

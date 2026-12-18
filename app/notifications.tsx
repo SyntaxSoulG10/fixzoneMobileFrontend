@@ -8,8 +8,10 @@ import {
   Dimensions, 
   ActivityIndicator, 
   Animated, 
-  PanResponder 
+  PanResponder,
+  RefreshControl,
 } from 'react-native';
+import { usePullToRefresh } from '../hooks/usePullToRefresh';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import Toast from 'react-native-toast-message';
@@ -193,6 +195,10 @@ export default function NotificationsScreen() {
   React.useEffect(() => {
     setExpandedIds([]);
   }, [activeTab]);
+
+  const { refreshing, onRefresh } = usePullToRefresh(
+    React.useCallback(() => Promise.all([refetchInbox(), refetchArchived()]), [refetchInbox, refetchArchived])
+  );
 
   const parseDate = parseNotificationDate;
 
@@ -382,7 +388,13 @@ export default function NotificationsScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#E84E0F']} tintColor="#E84E0F" />
+        }
+      >
         {isLoading ? (
           <ActivityIndicator color="#E84E0F" style={{ marginTop: 40 }} />
         ) : currentList.length > 0 ? (
