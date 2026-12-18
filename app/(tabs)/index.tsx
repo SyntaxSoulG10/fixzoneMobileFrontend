@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, ScrollView, FlatList, TouchableOpacity, ActivityIndicator, TouchableWithoutFeedback, Keyboard, StyleSheet, RefreshControl } from 'react-native';
+import { View, Text, ScrollView, FlatList, TouchableOpacity, TouchableWithoutFeedback, Keyboard, StyleSheet, RefreshControl } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -18,6 +18,8 @@ import { calculateDistance } from '../../utils/location_utils';
 import { applyFilters, extractFilterOptions } from '../../utils/filter_utils';
 import { logger } from '../../utils/logger';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
+import { SkeletonCard, SkeletonList } from '../../components/ui/Skeleton';
+import ErrorState from '../../components/ui/ErrorState';
 
 export default function HomeScreen() {
   const { pendingBookings } = useBookings();
@@ -203,7 +205,10 @@ export default function HomeScreen() {
             </View>
 
             {isLoadingVehicles ? (
-              <ActivityIndicator color="#E84E0F" />
+              <View style={styles.skeletonRow}>
+                <SkeletonCard imageHeight={128} style={styles.skeletonCard} />
+                <SkeletonCard imageHeight={128} style={styles.skeletonCard} />
+              </View>
             ) : vehicles.length > 0 ? (
               <FlatList
                 data={vehicles}
@@ -246,7 +251,10 @@ export default function HomeScreen() {
             </View>
 
             {isLoadingTrusted ? (
-              <ActivityIndicator color="#E84E0F" />
+              <View style={styles.skeletonRow}>
+                <SkeletonCard imageHeight={128} style={styles.skeletonCard} />
+                <SkeletonCard imageHeight={128} style={styles.skeletonCard} />
+              </View>
             ) : sortedTrustedCenters.length > 0 ? (
               <FlatList
                 data={sortedTrustedCenters}
@@ -282,17 +290,9 @@ export default function HomeScreen() {
             </View>
 
             {isLoadingNearby ? (
-              <ActivityIndicator color="#E84E0F" size="large" style={{ marginVertical: 20 }} />
+              <SkeletonList count={3} />
             ) : nearbyError ? (
-              <View style={{ alignItems: 'center', padding: 20 }}>
-                <Text style={{ color: '#EF4444', marginBottom: 10 }}>{nearbyError}</Text>
-                <TouchableOpacity
-                  style={{ backgroundColor: '#E84E0F', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 }}
-                  onPress={() => refetchNearby()}
-                >
-                  <Text style={{ color: 'white', fontWeight: '600' }}>Retry</Text>
-                </TouchableOpacity>
-              </View>
+              <ErrorState message={nearbyError} onRetry={() => refetchNearby()} />
             ) : sortedNearbyCenters.length > 0 ? (
               sortedNearbyCenters.map((center: any) => (
                 <ServiceCenterCard
@@ -329,6 +329,14 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  skeletonRow: {
+    flexDirection: 'row',
+  },
+  skeletonCard: {
+    width: 256,
+    marginRight: 16,
+    marginBottom: 0,
+  },
   container: {
     flex: 1,
     backgroundColor: '#FFFFFF',
