@@ -13,6 +13,8 @@ export interface ThemeColors {
   primarySoft: string;
   onPrimary: string;
   primaryDisabled: string;
+  /** Subtle brand-tinted outline. */
+  primaryBorder: string;
 
   // Surfaces
   background: string;
@@ -34,10 +36,14 @@ export interface ThemeColors {
   // Status
   success: string;
   successSoft: string;
+  /** High-contrast text on successSoft. */
+  successStrong: string;
   warning: string;
   warningSoft: string;
   error: string;
   errorSoft: string;
+  /** High-contrast text on errorSoft. */
+  errorStrong: string;
   info: string;
   infoSoft: string;
 
@@ -55,6 +61,7 @@ export const lightColors: ThemeColors = {
   primarySoft: '#FFF7ED',
   onPrimary: '#FFFFFF',
   primaryDisabled: '#F4A07A',
+  primaryBorder: '#FDBA74',
 
   background: '#FFFFFF',
   card: '#FFFFFF',
@@ -72,10 +79,12 @@ export const lightColors: ThemeColors = {
 
   success: '#16A34A',
   successSoft: '#ECFDF5',
+  successStrong: '#166534',
   warning: '#D97706',
   warningSoft: '#FFFBEB',
   error: '#DC2626',
   errorSoft: '#FEF2F2',
+  errorStrong: '#991B1B',
   info: '#3B82F6',
   infoSoft: '#EFF6FF',
 
@@ -92,6 +101,7 @@ export const darkColors: ThemeColors = {
   primarySoft: '#2D1E17',
   onPrimary: '#FFFFFF',
   primaryDisabled: '#7A3A1C',
+  primaryBorder: '#7A3A1C',
 
   background: '#0B1220',
   card: '#111827',
@@ -109,10 +119,12 @@ export const darkColors: ThemeColors = {
 
   success: '#34D399',
   successSoft: '#0F2E25',
+  successStrong: '#6EE7B7',
   warning: '#FBBF24',
   warningSoft: '#33270C',
   error: '#F87171',
   errorSoft: '#3B1616',
+  errorStrong: '#FCA5A5',
   info: '#60A5FA',
   infoSoft: '#132743',
 

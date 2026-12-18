@@ -1,13 +1,16 @@
 import React from 'react';
-import { TouchableOpacity, StyleSheet } from 'react-native';
+import { TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 
+import { makeThemedStyles, useTheme, useThemedStyles } from '../../context/theme_context';
 interface BackButtonProps {
   onPress?: () => void;
 }
 
 const BackButton: React.FC<BackButtonProps> = ({ onPress }) => {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const router = useRouter();
 
   const handlePress = () => {
@@ -24,12 +27,12 @@ const BackButton: React.FC<BackButtonProps> = ({ onPress }) => {
 
   return (
     <TouchableOpacity onPress={handlePress} style={styles.container}>
-      <Ionicons name="chevron-back" size={28} color="#9CA3AF" />
+      <Ionicons name="chevron-back" size={28} color={colors.textMuted} />
     </TouchableOpacity>
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = makeThemedStyles(({ colors }) => ({
   container: {
     width: 40,
     height: 40,
@@ -38,6 +41,6 @@ const styles = StyleSheet.create({
     marginTop: 8,
     marginBottom: 0,
   },
-});
+}));
 
 export default BackButton;

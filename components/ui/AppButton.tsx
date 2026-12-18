@@ -3,13 +3,12 @@ import {
   TouchableOpacity,
   Text,
   ActivityIndicator,
-  StyleSheet,
   View,
   ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../constants/colors';
 
+import { makeThemedStyles, useTheme, useThemedStyles } from '../../context/theme_context';
 interface AppButtonProps {
   label: string;
   onPress: () => void;
@@ -29,6 +28,8 @@ const AppButton: React.FC<AppButtonProps> = ({
   style,
   rightIcon,
 }) => {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   if (variant === 'text') {
     return (
       <TouchableOpacity onPress={onPress} disabled={disabled || loading}>
@@ -49,7 +50,7 @@ const AppButton: React.FC<AppButtonProps> = ({
       activeOpacity={0.85}
     >
       {loading ? (
-        <ActivityIndicator color="#fff" size="small" />
+        <ActivityIndicator color={colors.onPrimary} size="small" />
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Text style={styles.label}>{label}</Text>
@@ -57,7 +58,7 @@ const AppButton: React.FC<AppButtonProps> = ({
             <Ionicons 
               name={rightIcon} 
               size={20} 
-              color="#fff" 
+              color={colors.onPrimary} 
               style={{ marginLeft: 8 }} 
             />
           )}
@@ -67,7 +68,7 @@ const AppButton: React.FC<AppButtonProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = makeThemedStyles(({ colors }) => ({
   button: {
     width: '100%',
     height: 54,
@@ -76,24 +77,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   buttonActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: colors.primary,
   },
   buttonDisabled: {
-    backgroundColor: '#F4A07A',
+    backgroundColor: colors.primaryDisabled,
   },
   label: {
-    color: '#fff',
+    color: colors.onPrimary,
     fontSize: 16,
     fontWeight: '700',
     letterSpacing: 0.3,
   },
   textBtn: {
-    color: COLORS.text,
+    color: colors.text,
     fontSize: 14,
     fontWeight: '500',
     textAlign: 'center',
     paddingVertical: 8,
   },
-});
+}));
 
 export default AppButton;
