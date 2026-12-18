@@ -1,65 +1,29 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal, Alert, Dimensions, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, RefreshControl } from 'react-native';
 import { Image } from 'expo-image';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useGlobalSearchParams } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
 import ScreenContainer from '../../components/ui/ScreenContainer';
-import AppInput from '../../components/ui/AppInput';
-import AppButton from '../../components/ui/AppButton';
-import AppDropdown from '../../components/ui/AppDropdown';
 import { COLORS } from '../../constants/colors';
-import { useAuth } from '../../context/auth_context';
 import { useBookings, useCustomerBookings } from '../../hooks/useBookingQueries';
-import { useUserVehicles, useCreateVehicle, useUpdateVehicle, useDeleteVehicle } from '../../hooks/useVehicleQueries';
+import { useUserVehicles, useDeleteVehicle } from '../../hooks/useVehicleQueries';
 import { VehicleResponse } from '../../services/vehicleService';
-import { imageKitService } from '../../services/imageKitService';
-import { getDaysSinceService, getLastServiceDate, formatDisplayDate } from '../../utils/date_utils';
-import { getVehicleIcon, formatLicenseNumber, validateLicenseNumber, formatVehicleModel, validateVehicleModel } from '../../utils/vehicle_utils';
-import { ALL_VEHICLE_TYPE_NAMES, getBrandsForVehicleType } from '../../constants/vehicle_data';
+import { getLastServiceDate, formatDisplayDate } from '../../utils/date_utils';
+import { getVehicleIcon } from '../../utils/vehicle_utils';
 import { logger } from '../../utils/logger';
-import { showSuccess, showError } from '../../utils/feedback';
+import VehicleFormModal from '../../components/vehicles/VehicleFormModal';
+import { showError } from '../../utils/feedback';
 import { SkeletonList } from '../../components/ui/Skeleton';
 import ErrorState from '../../components/ui/ErrorState';
-
-const { width } = Dimensions.get('window');
-
-const getServiceStatus = (lastServiceDate?: string) => {
-  if (!lastServiceDate || lastServiceDate === 'N/A') {
-    return { label: 'No History', color: '#6B7280', bgColor: '#F3F4F6', dotColor: '#9CA3AF' };
-  }
-
-  const days = getDaysSinceService(lastServiceDate);
-
-  if (days === undefined) {
-    return { label: 'No History', color: '#6B7280', bgColor: '#F3F4F6', dotColor: '#9CA3AF' };
-  }
-
-  if (days <= 180) {
-    return { label: 'Up to date', color: '#059669', bgColor: '#ECFDF5', dotColor: '#10B981' };
-  } else if (days <= 365) {
-    return { label: 'Service Due', color: '#D97706', bgColor: '#FFFBEB', dotColor: '#F59E0B' };
-  } else {
-    return { label: 'Overdue', color: '#DC2626', bgColor: '#FEF2F2', dotColor: '#EF4444' };
-  }
-};
-
-// Form data from vehicle categories
-const vehicleTypes = [...ALL_VEHICLE_TYPE_NAMES, 'Others'];
-
-const DEFAULT_VEHICLE_IMAGE = require('../../assets/images/honda_civic_red.jpg');
 
 export default function VehiclesScreen() {
   const router = useRouter();
   const { add, backOnSave } = useGlobalSearchParams<{ add?: string; backOnSave?: string }>();
-  const { user: authUser } = useAuth();
   const { pendingBookings } = useBookings();
   const vehiclesQuery = useUserVehicles();
   const bookingsQuery = useCustomerBookings();
-  const createVehicleMutation = useCreateVehicle();
-  const updateVehicleMutation = useUpdateVehicle();
   const deleteVehicleMutation = useDeleteVehicle();
   const vehicles = useMemo(() => vehiclesQuery.data ?? [], [vehiclesQuery.data]);
   const isLoading = vehiclesQuery.isLoading;
@@ -75,7 +39,6 @@ export default function VehiclesScreen() {
     });
     return serviceMap;
   }, [vehicles, bookingsQuery.data]);
-  const [isSaving, setIsSaving] = useState(false);
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<VehicleResponse | null>(null);
 
@@ -100,194 +63,17 @@ export default function VehiclesScreen() {
   }, [vehiclesQuery.error]);
 
 
-  // Form State
-  const [vType, setVType] = useState('');
-  const [customVType, setCustomVType] = useState('');
-  const [brand, setBrand] = useState('');
-  const [customBrand, setCustomBrand] = useState('');
-  const [model, setModel] = useState('');
-  const [modelError, setModelError] = useState<string | null>(null);
-  const [plate, setPlate] = useState('');
-  const [plateError, setPlateError] = useState<string | null>(null);
-  const [vehicleImage, setVehicleImage] = useState<string | null>(null);
-  const [vehicleImageBase64, setVehicleImageBase64] = useState<string | null>(null);
-
-  const pickVehicleImage = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-    if (!permission.granted) {
-      Alert.alert("Permission needed", "Please allow photo access to upload image.");
-      return;
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [4, 3],
-      quality: 0.7,
-      base64: false,
-    });
-
-    if (!result.canceled && result.assets[0]?.uri) {
-      setVehicleImage(result.assets[0].uri);
-    }
-  };
-
   const openModal = (vehicle?: VehicleResponse) => {
-    setPlateError(null);
-    setModelError(null);
-    if (vehicle) {
-      const hasPending = pendingBookings.some(b => b.vehicleId === vehicle.id);
-
-      if (hasPending) {
-        Alert.alert(
-          'Cannot Edit',
-          'You have a service to go for this vehicle. Please complete or cancel the service first.',
-          [{ text: 'OK' }]
-        );
-        return;
-      }
-
-      setEditingVehicle(vehicle);
-
-      // Normalize vehicleType
-      let loadedType = vehicleTypes.find(t => t.toLowerCase() === (vehicle.vehicleType || '').toLowerCase()) || 'Car';
-      if (!vehicleTypes.includes(loadedType) && vehicle.vehicleType) {
-        const vt = vehicle.vehicleType.toLowerCase();
-        if (vt.includes('bike') || vt.includes('motor')) loadedType = 'Motorcycle / Bike';
-        else if (vt.includes('wheel') || vt.includes('tuk')) loadedType = 'Three-Wheeler';
-        else if (vt.includes('van')) loadedType = 'Van / Minivan';
-        else if (vt.includes('lorry') || vt.includes('truck')) loadedType = 'Lorry / Truck';
-        else if (vt.includes('scooter')) loadedType = 'Scooter';
-        else loadedType = 'Others';
-      }
-      setVType(loadedType);
-
-      // Normalize brand
-      let loadedBrand = 'Other';
-      const availableBrands = getBrandsForVehicleType(loadedType);
-      if (vehicle.brand && availableBrands.length > 0) {
-        const vb = vehicle.brand.toLowerCase();
-        const matched = availableBrands.find(b => b.toLowerCase() === vb);
-        if (matched) {
-          loadedBrand = matched;
-        } else {
-          setCustomBrand(vehicle.brand);
-        }
-      }
-      setBrand(loadedBrand);
-
-      if (loadedType === 'Others') {
-        setCustomVType(vehicle.vehicleType || '');
-      } else {
-        setCustomVType('');
-      }
-
-      setModel(vehicle.model || '');
-      setPlate(vehicle.plateNumber || '');
-      setVehicleImage(vehicle.imageUrl || null);
-      setVehicleImageBase64(null);
-    } else {
-      setEditingVehicle(null);
-      setVType('');
-      setCustomVType('');
-      setBrand('');
-      setCustomBrand('');
-      setModel('');
-      setPlate('');
-      setVehicleImage(null);
-      setVehicleImageBase64(null);
+    if (vehicle && pendingBookings.some(b => b.vehicleId === vehicle.id)) {
+      Alert.alert(
+        'Cannot Edit',
+        'You have a service to go for this vehicle. Please complete or cancel the service first.',
+        [{ text: 'OK' }]
+      );
+      return;
     }
+    setEditingVehicle(vehicle ?? null);
     setIsModalVisible(true);
-  };
-
-  const handleSave = async () => {
-    const finalVType = vType === 'Others' ? customVType : vType;
-    const finalBrand = brand === 'Other' ? customBrand : brand;
-    const finalModel = formatVehicleModel(model);
-
-    if (!finalVType || !finalBrand || !finalModel || !plate) {
-      Alert.alert('Error', 'Please fill all required fields');
-      return;
-    }
-
-    const modelErr = validateVehicleModel(finalModel);
-    if (modelErr) {
-      setModelError(modelErr);
-      return;
-    }
-
-    const plateErr = validateLicenseNumber(plate);
-    if (plateErr) {
-      setPlateError(plateErr);
-      return;
-    }
-
-    if (!authUser?.userId) {
-      Alert.alert('Error', 'User not authenticated');
-      return;
-    }
-
-    setIsSaving(true);
-
-    // Client-side duplicate check
-    const isDuplicate = vehicles.some(v =>
-      v.plateNumber.toUpperCase().replace(/\s/g, '') === plate.toUpperCase().replace(/\s/g, '') &&
-      v.id !== editingVehicle?.id
-    );
-
-    if (isDuplicate) {
-      Alert.alert('Duplicate Vehicle', 'A vehicle with this license plate is already in your list.');
-      setIsSaving(false);
-      return;
-    }
-
-    try {
-      let finalImageUrl: string | undefined = undefined;
-      if (vehicleImage && !vehicleImage.startsWith('http')) {
-        finalImageUrl = await imageKitService.uploadToImageKit(vehicleImage, `vehicle_${plate}.jpg`);
-      } else if (vehicleImage) {
-        finalImageUrl = vehicleImage;
-      }
-
-      if (editingVehicle) {
-        await updateVehicleMutation.mutateAsync({
-          vehicleId: editingVehicle.id,
-          data: {
-            brand: finalBrand,
-            model,
-            vehicleType: finalVType,
-            plateNumber: plate,
-            ...(finalImageUrl ? { imageUrl: finalImageUrl } : {})
-          },
-        });
-        showSuccess('Vehicle updated');
-      } else {
-        await createVehicleMutation.mutateAsync({
-          customerId: authUser.userId,
-          brand: finalBrand,
-          model,
-          vehicleType: finalVType,
-          plateNumber: plate,
-          ...(finalImageUrl ? { imageUrl: finalImageUrl } : {})
-        });
-        showSuccess('Vehicle added');
-      }
-      setIsModalVisible(false);
-
-      if (backOnSave === 'true') {
-        router.back();
-      }
-    } catch (e: any) {
-      const errorMsg = e.message || '';
-      if (errorMsg.includes('vehicles_plate_number_key') || errorMsg.includes('duplicate key value')) {
-        Alert.alert('Registration Failed', 'A vehicle with this license plate is already registered in our system.');
-      } else {
-        showError('Couldn’t save vehicle', errorMsg || undefined);
-      }
-    } finally {
-      setIsSaving(false);
-    }
   };
 
   const handleDelete = (id: string) => {
@@ -439,114 +225,14 @@ export default function VehiclesScreen() {
       </TouchableOpacity>
 
       {/* Add/Edit Modal */}
-      <Modal visible={isModalVisible} animationType="slide">
-        <View style={styles.modalContainer}>
-          <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={() => setIsModalVisible(false)}>
-              <Ionicons name="close" size={28} color="#000" />
-            </TouchableOpacity>
-            <Text style={styles.modalTitle}>{editingVehicle ? 'Edit Vehicle' : 'Add Vehicle'}</Text>
-            <View style={{ width: 28 }} />
-          </View>
-
-          <ScrollView style={styles.modalForm} showsVerticalScrollIndicator={false}>
-            <AppDropdown
-              label="Vehicle Type"
-              placeholder="Select Type"
-              value={vType}
-              options={vehicleTypes}
-              onSelect={(val) => {
-                setVType(val);
-                setBrand('');
-                if (val !== 'Others') setCustomVType('');
-              }}
-            />
-
-            {vType === 'Others' && (
-              <AppInput
-                label="Custom Vehicle Type"
-                placeholder="e.g. Electric Scooter"
-                value={customVType}
-                onChangeText={setCustomVType}
-              />
-            )}
-
-            <AppDropdown
-              label="Brand"
-              placeholder={!vType ? 'Select vehicle type first' : 'Select Brand'}
-              value={brand}
-              options={getBrandsForVehicleType(vType)}
-              disabled={!vType}
-              onDisabledPress={() => {
-                Alert.alert('Selection Required', 'Please select a vehicle type first.');
-              }}
-              onSelect={(val) => {
-                setBrand(val);
-                if (val !== 'Other') setCustomBrand('');
-              }}
-            />
-
-            {brand === 'Other' && (
-              <AppInput
-                label="Custom Brand"
-                placeholder="e.g. Tesla"
-                value={customBrand}
-                onChangeText={setCustomBrand}
-              />
-            )}
-
-            <AppInput
-              label="Model"
-              placeholder="e.g. Civic"
-              value={model}
-              onChangeText={(text) => {
-                const formatted = formatVehicleModel(text);
-                setModel(formatted);
-                if (modelError) {
-                  setModelError(validateVehicleModel(formatted));
-                }
-              }}
-              error={modelError || undefined}
-            />
-
-            <AppInput
-              label="Vehicle Plate Number"
-              placeholder="e.g.BCZ-1234"
-              value={plate}
-              onChangeText={(text) => {
-                const formatted = formatLicenseNumber(text);
-                setPlate(formatted);
-                if (plateError) {
-                  setPlateError(validateLicenseNumber(formatted));
-                }
-              }}
-              maxLength={10}
-              autoCapitalize="characters"
-              error={plateError || undefined}
-            />
-
-            <TouchableOpacity style={styles.imagePlaceholder} onPress={pickVehicleImage}>
-              {vehicleImage ? (
-                <Image
-                  source={{ uri: vehicleImage }}
-                  style={styles.uploadedImage}
-                />
-              ) : (
-                <>
-                  <Ionicons name="camera-outline" size={40} color="#9CA3AF" />
-                  <Text style={styles.imagePlaceholderText}>Upload Vehicle Image</Text>
-                </>
-              )}
-            </TouchableOpacity>
-
-            <AppButton
-              label={isSaving ? 'Saving...' : (editingVehicle ? 'Update Vehicle' : 'Add Vehicle')}
-              onPress={handleSave}
-              style={styles.saveBtn}
-            />
-          </ScrollView>
-        </View>
-      </Modal>
+      <VehicleFormModal
+        visible={isModalVisible}
+        vehicle={editingVehicle}
+        onClose={() => setIsModalVisible(false)}
+        onSaved={() => {
+          if (backOnSave === 'true') router.back();
+        }}
+      />
     </ScreenContainer>
   );
 }
@@ -621,23 +307,6 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: 8,
   },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    marginRight: 6,
-  },
-  statusText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
   vehiclePlate: {
     fontSize: 14,
     fontWeight: '700',
@@ -701,54 +370,5 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
-  },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 50,
-    paddingBottom: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#000',
-  },
-  modalForm: {
-    padding: 20,
-  },
-  imagePlaceholder: {
-    width: '100%',
-    height: 150,
-    backgroundColor: '#F9FAFB',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 24,
-  },
-  imagePlaceholderText: {
-    marginTop: 8,
-    fontSize: 14,
-    color: '#9CA3AF',
-    fontWeight: '600',
-  },
-  uploadedImage: {
-    width: "100%",
-    height: "100%",
-    borderRadius: 16,
-  },
-  saveBtn: {
-    marginTop: 10,
-    marginBottom: 40,
   },
 });
