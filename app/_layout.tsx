@@ -10,6 +10,7 @@ import CustomDrawer from "../components/navigation/CustomDrawer";
 
 import Toast from 'react-native-toast-message';
 import { toastConfig } from '../components/ui/Toast';
+import OfflineBanner from '../components/ui/OfflineBanner';
 import { StripeProvider } from '@stripe/stripe-react-native';
 import NotificationPoller from '../components/NotificationPoller';
 import { StatusBar } from 'expo-status-bar';
@@ -113,6 +114,7 @@ export default function Layout() {
             <ThemedStatusBar />
             <RootLayoutNav />
             <NotificationPoller />
+            <OfflineBanner />
             <Toast config={toastConfig} />
           </AuthProvider>
         </StripeProvider>
