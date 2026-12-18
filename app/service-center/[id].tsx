@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Linking, Dimensions, ActivityIndicator, Share, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, Linking, Dimensions, Share, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,6 +12,9 @@ import { getServedLabel } from '../../components/home/ServicePackageCard';
 import { openDirections } from '../../utils/location_utils';
 import { BlurView } from 'expo-blur';
 import { logger } from '../../utils/logger';
+import Skeleton, { SkeletonCard } from '../../components/ui/Skeleton';
+import EmptyState from '../../components/ui/EmptyState';
+import ErrorState from '../../components/ui/ErrorState';
 
 const { width } = Dimensions.get('window');
 
@@ -124,19 +127,42 @@ export default function ServiceCenterDetails() {
     }
   };
 
-  if (isLoading) {
+  if (isLoading || !center) {
     return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color="#F97316" />
-      </View>
-    );
-  }
-
-  if (!center) {
-    return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <Text style={{ color: '#6B7280' }}>Service Center not found</Text>
-      </View>
+      <SafeAreaView style={styles.container}>
+        <StatusBar style="dark" />
+        <View style={styles.header}>
+          <TouchableOpacity
+            onPress={handleBack}
+            style={styles.headerIcon}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="chevron-back" size={28} color="#1F2937" />
+          </TouchableOpacity>
+        </View>
+        {isLoading ? (
+          <View accessibilityRole="progressbar" accessibilityLabel="Loading service center">
+            <Skeleton height={240} borderRadius={0} />
+            <View style={{ padding: 16 }}>
+              <Skeleton width="60%" height={20} />
+              <Skeleton width="40%" height={14} style={{ marginTop: 10 }} />
+              <SkeletonCard imageHeight={120} style={{ marginTop: 24 }} />
+              <SkeletonCard imageHeight={120} style={{ marginTop: 16 }} />
+            </View>
+          </View>
+        ) : centerQuery.error ? (
+          <ErrorState message="We couldn’t load this service center." onRetry={() => centerQuery.refetch()} />
+        ) : (
+          <EmptyState
+            icon="business-outline"
+            title="Service center not found"
+            message="It may have been removed or is no longer available."
+            actionLabel="Go back"
+            onAction={handleBack}
+          />
+        )}
+      </SafeAreaView>
     );
   }
 
