@@ -4,9 +4,8 @@ import {
   Text, 
   StyleSheet, 
   TouchableOpacity, 
-  ScrollView, 
+  SectionList,
   Dimensions, 
-  ActivityIndicator, 
   Animated, 
   PanResponder,
   RefreshControl,
@@ -27,6 +26,7 @@ import {
   useDeleteNotification,
 } from '../hooks/useNotificationQueries';
 import { logger } from '../utils/logger';
+import { SkeletonList } from '../components/ui/Skeleton';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -332,6 +332,12 @@ export default function NotificationsScreen() {
 
   const todayNotifs = currentList.filter(n => isToday(n.createdAt));
   const earlierNotifs = currentList.filter(n => !isToday(n.createdAt));
+  const sections = isLoading
+    ? []
+    : [
+        { title: 'TODAY', data: todayNotifs },
+        { title: 'EARLIER', data: earlierNotifs },
+      ].filter(section => section.data.length > 0);
 
   const formatNotifTime = (dateStr: string) => {
     const timestamp = parseDate(dateStr);
@@ -388,77 +394,58 @@ export default function NotificationsScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView
+      <SectionList
+        sections={sections}
+        keyExtractor={(notif, index) => `${notif.id}-${index}`}
+        stickySectionHeadersEnabled={false}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={10}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#E84E0F']} tintColor="#E84E0F" />
         }
-      >
-        {isLoading ? (
-          <ActivityIndicator color="#E84E0F" style={{ marginTop: 40 }} />
-        ) : currentList.length > 0 ? (
-          <>
-            {todayNotifs.length > 0 && (
-              <View style={styles.sectionContainer}>
-                <Text style={styles.sectionHeader}>TODAY</Text>
-                {todayNotifs.map((notif, index) => (
-                  <SwipeableCard
-                    key={`${notif.id}-${index}`}
-                    notif={notif}
-                    isExpanded={expandedIds.includes(notif.id)}
-                    isArchivedTab={activeTab === 'archived'}
-                    onToggleExpand={() => toggleExpand(notif.id)}
-                    onMarkAsRead={() => markAsRead(notif.id)}
-                    onArchiveOrRestore={activeTab === 'inbox' ? handleArchive : handleRestore}
-                    onDelete={handleDelete}
-                    getIcon={getIcon}
-                    formatNotifTime={formatNotifTime}
-                  />
-                ))}
-              </View>
-            )}
-
-            {earlierNotifs.length > 0 && (
-              <View style={styles.sectionContainer}>
-                <Text style={styles.sectionHeader}>EARLIER</Text>
-                {earlierNotifs.map((notif, index) => (
-                  <SwipeableCard
-                    key={`${notif.id}-${index}`}
-                    notif={notif}
-                    isExpanded={expandedIds.includes(notif.id)}
-                    isArchivedTab={activeTab === 'archived'}
-                    onToggleExpand={() => toggleExpand(notif.id)}
-                    onMarkAsRead={() => markAsRead(notif.id)}
-                    onArchiveOrRestore={activeTab === 'inbox' ? handleArchive : handleRestore}
-                    onDelete={handleDelete}
-                    getIcon={getIcon}
-                    formatNotifTime={formatNotifTime}
-                  />
-                ))}
-              </View>
-            )}
-          </>
-        ) : (
-          <View style={styles.emptyContainer}>
-            <View style={styles.emptyIconCircle}>
-              <Ionicons 
-                name={activeTab === 'inbox' ? "notifications-off-outline" : "archive-outline"} 
-                size={36} 
-                color="#94A3B8" 
-              />
-            </View>
-            <Text style={styles.emptyTitle}>
-              {activeTab === 'inbox' ? "All caught up!" : "No Archived Notifications"}
-            </Text>
-            <Text style={styles.emptySubtitle}>
-              {activeTab === 'inbox' 
-                ? "You don't have any active notifications right now."
-                : "Swipe right on any inbox notification to move it to archive."}
-            </Text>
+        renderSectionHeader={({ section }) => (
+          <View style={styles.sectionContainer}>
+            <Text style={styles.sectionHeader}>{section.title}</Text>
           </View>
         )}
-      </ScrollView>
+        renderItem={({ item: notif }) => (
+          <SwipeableCard
+            notif={notif}
+            isExpanded={expandedIds.includes(notif.id)}
+            isArchivedTab={activeTab === 'archived'}
+            onToggleExpand={() => toggleExpand(notif.id)}
+            onMarkAsRead={() => markAsRead(notif.id)}
+            onArchiveOrRestore={activeTab === 'inbox' ? handleArchive : handleRestore}
+            onDelete={handleDelete}
+            getIcon={getIcon}
+            formatNotifTime={formatNotifTime}
+          />
+        )}
+        ListEmptyComponent={
+          isLoading ? (
+            <SkeletonList count={5} />
+          ) : (
+              <View style={styles.emptyContainer}>
+                <View style={styles.emptyIconCircle}>
+                  <Ionicons 
+                    name={activeTab === 'inbox' ? "notifications-off-outline" : "archive-outline"} 
+                    size={36} 
+                    color="#94A3B8" 
+                  />
+                </View>
+                <Text style={styles.emptyTitle}>
+                  {activeTab === 'inbox' ? "All caught up!" : "No Archived Notifications"}
+                </Text>
+                <Text style={styles.emptySubtitle}>
+                  {activeTab === 'inbox' 
+                    ? "You don't have any active notifications right now."
+                    : "Swipe right on any inbox notification to move it to archive."}
+                </Text>
+              </View>
+          )
+        }
+      />
     </View>
   );
 }
