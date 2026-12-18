@@ -5,7 +5,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   FlatList,
-  ActivityIndicator,
   StatusBar,
   ScrollView,
   Modal,
@@ -18,8 +17,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { useInfiniteServiceCenters } from '../hooks/useServiceCenterQueries';
+import { SkeletonList } from '../components/ui/Skeleton';
 import { calculateDistance } from '../utils/location_utils';
-import { COLORS } from '../constants/colors';
 import FilterBottomSheet, { FilterState } from '../components/home/FilterBottomSheet';
 import ServicePackageCard from '../components/home/ServicePackageCard';
 import { extractFilterOptions } from '../utils/filter_utils';
@@ -296,9 +295,8 @@ export default function ServicePackagesScreen() {
 
       {/* Package List */}
       {isLoading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
-          <Text style={styles.loadingText}>Loading Packages...</Text>
+        <View style={styles.skeletonContainer}>
+          <SkeletonList count={4} variant="card" />
         </View>
       ) : (
         <FlatList
@@ -635,16 +633,10 @@ const styles = StyleSheet.create({
     color: '#E84E0F',
     marginLeft: 6,
   },
-  loadingContainer: {
+  skeletonContainer: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 14,
-    color: '#64748B',
-    fontWeight: '500',
+    paddingHorizontal: 20,
+    paddingTop: 16,
   },
   listContent: {
     paddingHorizontal: 20,

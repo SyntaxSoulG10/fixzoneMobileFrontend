@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, TouchableWithoutFeedback, Keyboard, ActivityIndicator, TextInput, Modal, RefreshControl } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, TouchableWithoutFeedback, Keyboard, TextInput, Modal, RefreshControl } from 'react-native';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import HomeHeader from '../../components/home/HomeHeader';
@@ -8,9 +8,9 @@ import ServiceCenterCard from '../../components/home/ServiceCenterCard';
 import ServicePackageCard from '../../components/home/ServicePackageCard';
 import FilterBottomSheet, { FilterState } from '../../components/home/FilterBottomSheet';
 import NoResults from '../../components/home/NoResults';
-import { COLORS } from '../../constants/colors';
 import { useServiceCenters } from '../../hooks/useServiceCenterQueries';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { SkeletonList } from '../../components/ui/Skeleton';
 import { ServiceCenterDTO } from '../../services/serviceCenterService';
 import * as Location from 'expo-location';
 import { calculateDistance } from '../../utils/location_utils';
@@ -312,8 +312,8 @@ export default function BookScreen() {
 
         {/* Dynamic Content List */}
         {isLoading ? (
-          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-            <ActivityIndicator size="large" color={COLORS.primary} />
+          <View style={styles.listContent}>
+            <SkeletonList count={3} variant="card" />
           </View>
         ) : (
           <FlatList
