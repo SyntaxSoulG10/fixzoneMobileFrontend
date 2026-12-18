@@ -13,7 +13,7 @@ describe('EmptyState', () => {
   it('shows the action only when both label and handler are given', async () => {
     const onAction = jest.fn();
     await renderWithProviders(<EmptyState title="Empty" actionLabel="Book a service" onAction={onAction} />);
-    fireEvent.press(screen.getByRole('button', { name: 'Book a service' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Book a service' }));
     expect(onAction).toHaveBeenCalledTimes(1);
   });
 
@@ -28,7 +28,7 @@ describe('ErrorState', () => {
     const onRetry = jest.fn();
     await renderWithProviders(<ErrorState onRetry={onRetry} />);
     expect(screen.getByText('Something went wrong')).toBeTruthy();
-    fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 

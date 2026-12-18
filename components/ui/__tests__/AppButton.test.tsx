@@ -6,7 +6,7 @@ describe('AppButton', () => {
   it('is announced as a button with its label and fires onPress', async () => {
     const onPress = jest.fn();
     await renderWithProviders(<AppButton label="Save" onPress={onPress} />);
-    fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
@@ -15,7 +15,7 @@ describe('AppButton', () => {
     await renderWithProviders(<AppButton label="Save" onPress={onPress} disabled />);
     const button = screen.getByRole('button', { name: 'Save' });
     expect(button).toBeDisabled();
-    fireEvent.press(button);
+    await fireEvent.press(button);
     expect(onPress).not.toHaveBeenCalled();
   });
 
