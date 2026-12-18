@@ -8,7 +8,6 @@ import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from "rea
 import { Ionicons } from "@expo/vector-icons";
 import CustomDrawer from "../components/navigation/CustomDrawer";
 
-import { BookingProvider } from "../context/BookingContext";
 import Toast from 'react-native-toast-message';
 import { StripeProvider } from '@stripe/stripe-react-native';
 import NotificationPoller from '../components/NotificationPoller';
@@ -180,12 +179,10 @@ export default function Layout() {
     <QueryClientProvider client={queryClient}>
       <StripeProvider publishableKey={process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || ''}>
         <AuthProvider>
-          <BookingProvider>
-            <StatusBar style="dark" />
-            <RootLayoutNav />
-            <NotificationPoller />
-            <Toast config={toastConfig} />
-          </BookingProvider>
+          <StatusBar style="dark" />
+          <RootLayoutNav />
+          <NotificationPoller />
+          <Toast config={toastConfig} />
         </AuthProvider>
       </StripeProvider>
     </QueryClientProvider>

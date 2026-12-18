@@ -9,6 +9,7 @@ import { serviceCenterService, ServiceCenterDTO } from '../../services/serviceCe
 import { vehicleService, VehicleResponse } from '../../services/vehicleService';
 import { useAuth } from '../../context/auth_context';
 import { bookingService } from '../../services/bookingService';
+import { useCreateBooking } from '../../hooks/useBookingQueries';
 import { getVehicleIcon, checkVehiclePackageCompatibility } from '../../utils/vehicle_utils';
 import { formatTimeToBackend } from '../../utils/date_utils';
 import AddVehicleModal from '../../components/booking/AddVehicleModal';
@@ -26,6 +27,7 @@ export default function SelectScheduleScreen() {
   const { centerId, packageId, packageName } = useLocalSearchParams<{ centerId: string; packageId: string; packageName: string }>();
   const router = useRouter();
   const { user } = useAuth();
+  const { mutateAsync: createBooking } = useCreateBooking();
 
   const handleBack = () => {
     const targetId = centerId || (center as any)?.id || (center as any)?.centerId;
@@ -191,7 +193,7 @@ export default function SelectScheduleScreen() {
       const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
       const timeStr = formatTimeToBackend(selectedTime);
 
-      const booking = await bookingService.createBooking({
+      const booking = await createBooking({
         centerId: centerId!,
         packageId: packageId!,
         vehicleId: selectedVehicle,

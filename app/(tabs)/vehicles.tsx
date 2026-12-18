@@ -10,7 +10,7 @@ import AppButton from '../../components/ui/AppButton';
 import AppDropdown from '../../components/ui/AppDropdown';
 import { COLORS } from '../../constants/colors';
 import { useAuth } from '../../context/auth_context';
-import { useBookings } from '../../context/BookingContext';
+import { useBookings } from '../../hooks/useBookingQueries';
 import { vehicleService, VehicleResponse } from '../../services/vehicleService';
 import { bookingService } from '../../services/bookingService';
 import { imageKitService } from '../../services/imageKitService';

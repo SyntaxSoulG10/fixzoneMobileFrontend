@@ -2,17 +2,14 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, RefreshControl, Modal, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { useBookings } from '../../context/BookingContext';
-import { bookingService, BookingResponseDTO, BookingStatusHistoryDTO } from '../../services/bookingService';
+import { useBookings, useBookingDetail, useBookingStatusHistory } from '../../hooks/useBookingQueries';
+import { BookingResponseDTO, BookingStatusHistoryDTO } from '../../services/bookingService';
 import { vehicleService, VehicleResponse } from '../../services/vehicleService';
 import { useAuth } from '../../context/auth_context';
 
 import { checkNotificationsNow } from '../../components/NotificationPoller';
 import { downloadInvoicePDF } from '../../services/pdfService';
 import { formatTimeFromBackend, formatDisplayDateTime } from '../../utils/date_utils';
-
-import { clearCache } from '../../services/api';
-import { usePolling } from '../../utils/usePolling';
 import { logger } from '../../utils/logger';
 
 const SUMMARY_POLL_INTERVAL_MS = 10_000;
@@ -31,14 +28,12 @@ type FilterStatus = 'All' | 'Upcoming' | 'In Progress' | 'Completed' | 'Cancelle
 
 export default function HistoryScreen() {
   const router = useRouter();
-  const { bookings, cancelBooking, isLoading, refreshBookings, updateSingleBooking } = useBookings();
+  const { bookings, cancelBooking, isLoading, refreshBookings } = useBookings();
   const { user: authUser } = useAuth();
   const [activeFilter, setActiveFilter] = useState<FilterStatus>('All');
   const [userVehicles, setUserVehicles] = useState<VehicleResponse[]>([]);
-  const [selectedBooking, setSelectedBooking] = useState<BookingResponseDTO | null>(null);
+  const [selectedBookingId, setSelectedBookingId] = useState<string | undefined>(undefined);
   const [isSummaryVisible, setIsSummaryVisible] = useState(false);
-  const [statusHistory, setStatusHistory] = useState<BookingStatusHistoryDTO[]>([]);
-  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   useFocusEffect(
@@ -49,7 +44,6 @@ export default function HistoryScreen() {
 
   const handlePullToRefresh = async () => {
     setIsRefreshing(true);
-    await clearCache();
     await refreshBookings();
     setIsRefreshing(false);
   };
@@ -67,39 +61,19 @@ export default function HistoryScreen() {
     fetchVehicles();
   }, [authUser?.userId]);
 
-  // Keep open summary modal updated (status & history timeline polling).
-  // Polls only while the modal is open and the app is in the foreground.
-  const selectedBookingId = selectedBooking?.bookingId;
-  const fetchSummaryRealtimeData = React.useCallback(async () => {
-    if (!selectedBookingId) return;
-    try {
-      const [history, latestBooking] = await Promise.all([
-        bookingService.getStatusHistory(selectedBookingId, { skipCache: true }),
-        bookingService.getBookingById(selectedBookingId, { skipCache: true })
-      ]);
+  // Keep the open summary modal updated (status & history timeline polling).
+  // Polls only while the modal is open; React Query pauses it in the background.
+  const liveOptions = {
+    enabled: isSummaryVisible,
+    refetchInterval: isSummaryVisible ? SUMMARY_POLL_INTERVAL_MS : false,
+  } as const;
+  const bookingDetailQuery = useBookingDetail(selectedBookingId, liveOptions);
+  const statusHistoryQuery = useBookingStatusHistory(selectedBookingId, liveOptions);
 
-      setStatusHistory(prev => {
-        if (JSON.stringify(prev) !== JSON.stringify(history)) {
-          return history;
-        }
-        return prev;
-      });
-
-      if (latestBooking) {
-        updateSingleBooking(latestBooking);
-        setSelectedBooking(prev => {
-          if (prev && prev.bookingId === latestBooking.bookingId && (prev.status !== latestBooking.status || prev.bookingDate !== latestBooking.bookingDate || prev.bookingTime !== latestBooking.bookingTime)) {
-            return latestBooking;
-          }
-          return prev;
-        });
-      }
-    } catch (e) {
-      logger.error('Error fetching realtime summary data', e);
-    }
-  }, [selectedBookingId, updateSingleBooking]);
-
-  usePolling(fetchSummaryRealtimeData, SUMMARY_POLL_INTERVAL_MS, isSummaryVisible && !!selectedBookingId);
+  const selectedBooking: BookingResponseDTO | null =
+    bookingDetailQuery.data ?? bookings.find(b => b.bookingId === selectedBookingId) ?? null;
+  const statusHistory: BookingStatusHistoryDTO[] = statusHistoryQuery.data ?? [];
+  const isLoadingHistory = statusHistoryQuery.isLoading;
 
   const getFilterCount = (filter: FilterStatus) => {
     if (filter === 'All') return bookings.length;
@@ -267,19 +241,9 @@ export default function HistoryScreen() {
     return items.length > 0 ? items : [desc];
   };
 
-  const openSummary = async (booking: BookingResponseDTO) => {
-    setSelectedBooking(booking);
+  const openSummary = (booking: BookingResponseDTO) => {
+    setSelectedBookingId(booking.bookingId);
     setIsSummaryVisible(true);
-    setStatusHistory([]);
-    setIsLoadingHistory(true);
-    try {
-      const history = await bookingService.getStatusHistory(booking.bookingId);
-      setStatusHistory(history);
-    } catch (e) {
-      logger.error('Failed to load status history', e);
-    } finally {
-      setIsLoadingHistory(false);
-    }
   };
 
   const renderBookingCard = (booking: BookingResponseDTO) => {
@@ -511,7 +475,10 @@ export default function HistoryScreen() {
             {groupedBookings[monthYear].map(renderBookingCard)}
           </View>
         ))}
-        {filteredBookings.length === 0 && (
+        {isLoading && bookings.length === 0 && (
+          <ActivityIndicator size="large" color="#E84E0F" style={{ marginTop: 40 }} />
+        )}
+        {!isLoading && filteredBookings.length === 0 && (
           <View style={styles.emptyContainer}>
             <Ionicons name="time-outline" size={64} color="#E5E7EB" />
             <Text style={styles.emptyText}>No {activeFilter.toLowerCase()} services found</Text>

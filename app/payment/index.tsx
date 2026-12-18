@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { vehicleService, VehicleResponse } from '../../services/vehicleService';
 import { logger } from '../../utils/logger';
 import { useAuth } from '../../context/auth_context';
-import { useBookings } from '../../context/BookingContext';
+import { useBookings } from '../../hooks/useBookingQueries';
 import { useStripe } from '@stripe/stripe-react-native';
 import { paymentService } from '../../services/paymentService';
 import { checkNotificationsNow } from '../../components/NotificationPoller';
