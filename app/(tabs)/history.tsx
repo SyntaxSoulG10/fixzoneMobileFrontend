@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, SectionList, Alert, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useBookings, useBookingDetail, useBookingStatusHistory } from '../../hooks/useBookingQueries';
@@ -91,15 +91,20 @@ export default function HistoryScreen() {
     return dateB.getTime() - dateA.getTime();
   });
 
-  const groupedBookings = filteredBookings.reduce((acc, booking) => {
-    const date = new Date(booking.bookingDate);
-    const month = date.toLocaleString('en-US', { month: 'short' }).toUpperCase();
-    const year = date.getFullYear();
-    const key = `${month} ${year}`;
-    if (!acc[key]) acc[key] = [];
-    acc[key].push(booking);
-    return acc;
-  }, {} as Record<string, BookingResponseDTO[]>);
+  // Month sections in the same order as filteredBookings (already sorted)
+  const sections = (() => {
+    const byMonth = new Map<string, BookingResponseDTO[]>();
+    for (const booking of filteredBookings) {
+      const date = new Date(booking.bookingDate);
+      const key = `${date.toLocaleString('en-US', { month: 'short' }).toUpperCase()} ${date.getFullYear()}`;
+      const group = byMonth.get(key);
+      if (group) group.push(booking);
+      else byMonth.set(key, [booking]);
+    }
+    return Array.from(byMonth, ([title, data]) => ({ title, data }));
+  })();
+
+  const vehiclesById = new Map(userVehicles.map(v => [v.id, v]));
 
   const getDaysRemaining = (booking: BookingResponseDTO) => {
     if (!booking.bookingDate) return 0;
@@ -261,9 +266,14 @@ export default function HistoryScreen() {
         </ScrollView>
       </View>
 
-      <ScrollView
+      <SectionList
+        sections={sections}
+        keyExtractor={booking => booking.bookingId}
+        stickySectionHeadersEnabled={false}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        initialNumToRender={8}
+        windowSize={7}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
@@ -272,47 +282,38 @@ export default function HistoryScreen() {
             tintColor="#E84E0F"
           />
         }
-      >
-        {Object.keys(groupedBookings).sort((a, b) => {
-          const dateA = new Date(a);
-          const dateB = new Date(b);
-          if (activeFilter === 'Upcoming') {
-            return dateA.getTime() - dateB.getTime();
-          }
-          return dateB.getTime() - dateA.getTime();
-        }).map(monthYear => (
-          <View key={monthYear} style={styles.monthSection}>
-            <View style={styles.monthHeaderRow}>
-              <Text style={styles.monthTitle}>{monthYear}</Text>
-              <View style={styles.monthDivider} />
-            </View>
-            {groupedBookings[monthYear].map(booking => (
-              <BookingCard
-                key={booking.bookingId}
-                booking={booking}
-                vehicle={userVehicles.find(v => v.id === booking.vehicleId)}
-                onPress={openSummary}
-                onPay={handlePayPendingBooking}
-                onReschedule={handleReschedule}
-                onCancel={handleCancel}
-              />
-            ))}
+        renderSectionHeader={({ section }) => (
+          <View style={[styles.monthHeaderRow, styles.monthSection]}>
+            <Text style={styles.monthTitle}>{section.title}</Text>
+            <View style={styles.monthDivider} />
           </View>
-        ))}
-        {isLoading && bookings.length === 0 && <SkeletonList count={4} />}
-        {!isLoading && bookingsError && bookings.length === 0 && (
-          <ErrorState message="We couldn’t load your bookings." onRetry={refreshBookings} />
         )}
-        {!isLoading && !bookingsError && filteredBookings.length === 0 && (
-          <EmptyState
-            icon="time-outline"
-            title={`No ${activeFilter.toLowerCase()} services`}
-            message={activeFilter === 'All' ? 'Bookings you make will show up here.' : undefined}
-            actionLabel={activeFilter === 'All' ? 'Book a service' : undefined}
-            onAction={activeFilter === 'All' ? () => router.push('/(tabs)/book') : undefined}
+        renderItem={({ item }) => (
+          <BookingCard
+            booking={item}
+            vehicle={vehiclesById.get(item.vehicleId)}
+            onPress={openSummary}
+            onPay={handlePayPendingBooking}
+            onReschedule={handleReschedule}
+            onCancel={handleCancel}
           />
         )}
-      </ScrollView>
+        ListEmptyComponent={
+          isLoading && bookings.length === 0 ? (
+            <SkeletonList count={4} />
+          ) : bookingsError && bookings.length === 0 ? (
+            <ErrorState message="We couldn’t load your bookings." onRetry={refreshBookings} />
+          ) : (
+            <EmptyState
+              icon="time-outline"
+              title={`No ${activeFilter.toLowerCase()} services`}
+              message={activeFilter === 'All' ? 'Bookings you make will show up here.' : undefined}
+              actionLabel={activeFilter === 'All' ? 'Book a service' : undefined}
+              onAction={activeFilter === 'All' ? () => router.push('/(tabs)/book') : undefined}
+            />
+          )
+        }
+      />
 
       <BookingSummaryModal
         visible={isSummaryVisible}
