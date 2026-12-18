@@ -1,25 +1,32 @@
-// FixZone Design System — Color Tokens
+import { lightColors } from './theme';
+
+/**
+ * Static light-palette colors, derived from the design tokens in ./theme.
+ * Prefer `useTheme().colors` in components so they follow the active theme;
+ * use COLORS only where hooks are unavailable (e.g. module-level StyleSheets
+ * that have not been migrated yet).
+ */
 export const COLORS = {
-  primary: '#E84E0F',       // Main orange
-  primaryLight: '#FDEEE8',  // Light orange bg (icon circles)
-  primaryDark: '#C23E0A',   // Darker orange (pressed state)
+  primary: lightColors.primary,
+  primaryLight: lightColors.primaryLight,
+  primaryDark: lightColors.primaryDark,
 
-  text: '#1A1A1A',          // Near-black body text
-  textSecondary: '#6B7280', // Gray secondary text
-  textMuted: '#9CA3AF',     // Placeholder / muted
+  text: lightColors.text,
+  textSecondary: lightColors.textSecondary,
+  textMuted: lightColors.textMuted,
 
-  border: '#E5E7EB',        // Default input border
-  borderFocused: '#E84E0F', // Active input border
+  border: lightColors.border,
+  borderFocused: lightColors.primary,
 
-  background: '#FFFFFF',    // Screen background
-  surface: '#FAFAFA',       // Card / section surface
+  background: lightColors.background,
+  surface: lightColors.surface,
 
-  success: '#16A34A',       // Green (strength good, checkmarks)
-  error: '#DC2626',         // Red (errors)
-  warning: '#D97706',       // Orange-yellow (strength weak)
+  success: lightColors.success,
+  error: lightColors.error,
+  warning: lightColors.warning,
 
-  strengthWeak: '#DC2626',
-  strengthFair: '#D97706',
-  strengthGood: '#16A34A',
-  strengthBar: '#E5E7EB',   // Unfilled bar
+  strengthWeak: lightColors.error,
+  strengthFair: lightColors.warning,
+  strengthGood: lightColors.success,
+  strengthBar: lightColors.border,
 };
