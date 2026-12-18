@@ -10,6 +10,7 @@ import FilterBottomSheet, { FilterState } from '../../components/home/FilterBott
 import NoResults from '../../components/home/NoResults';
 import { COLORS } from '../../constants/colors';
 import { useServiceCenters } from '../../hooks/useServiceCenterQueries';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { ServiceCenterDTO } from '../../services/serviceCenterService';
 import * as Location from 'expo-location';
 import { calculateDistance } from '../../utils/location_utils';
@@ -23,6 +24,8 @@ export default function BookScreen() {
   const { focus, search, filter } = useLocalSearchParams<{ focus?: string; search?: string; filter?: string }>();
   const [activeTab, setActiveTab] = useState<'centers' | 'packages'>('centers');
   const [searchQuery, setSearchQuery] = useState('');
+  // Filter on a debounced copy so typing stays responsive on long lists
+  const debouncedQuery = useDebouncedValue(searchQuery.trim(), 250);
   const [isFilterVisible, setIsFilterVisible] = useState(false);
   const centersQuery = useServiceCenters();
   const serviceCenters = useMemo(() => centersQuery.data ?? [], [centersQuery.data]);
@@ -105,8 +108,8 @@ export default function BookScreen() {
 
   // Apply filters to service centers
   const filteredServiceCenters = useMemo(() => {
-    return applyFilters(serviceCenters, filters, searchQuery, userLocation);
-  }, [serviceCenters, filters, searchQuery, userLocation]);
+    return applyFilters(serviceCenters, filters, debouncedQuery, userLocation);
+  }, [serviceCenters, filters, debouncedQuery, userLocation]);
 
   // Extract service packages across all centers
   const allPackages = useMemo(() => {
@@ -157,8 +160,8 @@ export default function BookScreen() {
 
   const filteredPackages = useMemo(() => {
     return allPackages.filter(pkg => {
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
+      if (debouncedQuery) {
+        const q = debouncedQuery.toLowerCase();
         const matchesName = pkg.name.toLowerCase().includes(q);
         const matchesCenter = pkg.centerName.toLowerCase().includes(q);
         const matchesDesc = pkg.description?.toLowerCase().includes(q) || false;
@@ -176,7 +179,7 @@ export default function BookScreen() {
       }
       return true;
     });
-  }, [allPackages, searchQuery, filters]);
+  }, [allPackages, debouncedQuery, filters]);
 
   // Dual Sorting: Distance / Price / Ascending / Descending
   const displayPackages = useMemo(() => {
@@ -219,7 +222,7 @@ export default function BookScreen() {
   // Reset page to 0 when filters or sorting change
   useEffect(() => {
     setCurrentPage(0);
-  }, [searchQuery, filters, sortDistance, sortPrice, sortDirection, activeTab]);
+  }, [debouncedQuery, filters, sortDistance, sortPrice, sortDirection, activeTab]);
 
   const totalPages = useMemo(() => {
     return Math.ceil(displayPackages.length / PAGE_SIZE) || 1;
