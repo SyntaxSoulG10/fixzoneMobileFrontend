@@ -1,5 +1,8 @@
 import { tokenStorage } from '../utils/tokenStorage';
 import { logger } from '../utils/logger';
+import { ApiError } from './apiError';
+
+export { ApiError, isApiError, isSessionExpired, getErrorMessage } from './apiError';
 
 export const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://fixzone-backend.onrender.com/api';
 
@@ -56,9 +59,12 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
       ...fetchOptions,
       headers,
     });
-  } catch (err: any) {
+  } catch (err) {
     logger.error(`[API Network Error] ${url}:`, err);
-    throw new Error(`Network error connecting to backend: ${err?.message || 'Unable to reach server'}`);
+    throw new ApiError(
+      `Network error connecting to backend: ${(err as Error)?.message || 'Unable to reach server'}`,
+      'NETWORK'
+    );
   }
 
   const text = await response.text();
@@ -93,10 +99,10 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
         unauthorizedListener();
       }
 
-      throw new Error('SESSION_EXPIRED');
+      throw new ApiError('SESSION_EXPIRED', 'SESSION_EXPIRED', response.status, data);
     }
 
-    throw new Error(fullErrorMsg);
+    throw new ApiError(fullErrorMsg, 'HTTP', response.status, data);
   }
 
   if (isGet) {

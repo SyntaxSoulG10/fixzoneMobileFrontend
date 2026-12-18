@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
 import { bookingService, BookingResponseDTO, BookingRequestDTO } from '../services/bookingService';
 import { useAuth } from './auth_context';
-import { clearCache } from '../services/api';
+import { clearCache, isSessionExpired } from '../services/api';
 import { usePolling } from '../utils/usePolling';
 import { logger } from '../utils/logger';
 
@@ -55,7 +55,7 @@ export function BookingProvider({ children }: { children: ReactNode }) {
         return sorted;
       });
     } catch (e: any) {
-      if (e?.message === 'SESSION_EXPIRED') {
+      if (isSessionExpired(e)) {
         setBookings([]);
         return;
       }

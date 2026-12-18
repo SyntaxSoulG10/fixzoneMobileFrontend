@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useAuth } from '../context/auth_context';
 import { notificationService } from '../services/notificationService';
+import { isSessionExpired } from '../services/apiError';
 import Toast from 'react-native-toast-message';
 import { Vibration } from 'react-native';
 import { router } from 'expo-router';
@@ -82,7 +83,7 @@ export default function NotificationPoller() {
         });
       });
     } catch (error: any) {
-      if (error?.message === 'SESSION_EXPIRED') {
+      if (isSessionExpired(error)) {
         return;
       }
       logger.debug('Error polling notifications:', error);
